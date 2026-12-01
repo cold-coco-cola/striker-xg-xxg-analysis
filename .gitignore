@@ -1,0 +1,17 @@
+# Raw downloaded datasets (9.5 GB) & processed binary caches (88 MB)
+data/
+cache/
+
+# Course brief & earlier proposal draft (excluded per user selection)
+Class-Project.pdf
+PROJECT_PROPOSAL.md
+
+# R / Python / OS / Editor temporary files
+.Rhistory
+.RData
+.Rproj.user/
+*.part
+*.tmp
+__pycache__/
+.DS_Store
+Thumbs.db
