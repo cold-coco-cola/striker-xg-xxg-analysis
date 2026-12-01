@@ -1,6 +1,6 @@
 # 足球数据分析公开数据集本地手册（DATA MANUAL）
 
-> **说明**：本手册记录已下载到 `D:\Data Analysis Project\data\` 的全部本地数据集的目录结构、实测规模、赛季覆盖、字段字典、坐标系与常见踩坑点，供后续用 R 自主开展探索与建模时快速查阅。所有数据规模、行数、列名与枚举值均经本地元数据脚本实测核验（共 **4,367** 个文件，总体积 **9,514.27 MB ≈ 9.29 GB**，无 `.part` 残留文件）。
+> **说明**：本手册记录存放在 `data/` 目录下的全部本地公开数据集的目录结构、实测规模、赛季覆盖、字段字典、坐标系与常见踩坑点，供后续用 R 自主开展探索与建模时快速查阅。所有数据规模、行数、列名与枚举值均经本地元数据脚本实测核验（共 **4,367** 个文件，总体积 **9,514.27 MB ≈ 9.29 GB**，无 `.part` 残留文件）。
 
 ---
 
@@ -9,8 +9,7 @@
 ### 1.1 工作区目录树
 
 ```text
-D:\Data Analysis Project\
-├── Class-Project.pdf                  # 课程大作业要求文档
+striker-xg-xxg-analysis/
 ├── DATA_MANUAL.md                     # 本数据手册
 ├── scripts\
 │   ├── download_datasets.py           # 断点续传下载与自动解压脚本
@@ -285,7 +284,7 @@ wy_wc   <- fromJSON("data/wyscout_2017_18/events/events_World_Cup.json", flatten
 
 ## 五、数据收集日志参考与增量扩展命令
 
-本工作区全部公开数据均通过 [download_datasets.py](file:///D:/Data%20Analysis%20Project/scripts/download_datasets.py) 与手动官方归档获取，可直接用于课程大作业的“数据收集日志”记录：
+本工作区全部公开数据均通过 [download_datasets.py](scripts/download_datasets.py) 与手动官方归档获取，可直接用于分析项目的“数据收集日志”记录：
 
 - **复现/断点检查下载**：
   - 核心层（Understat + FBref + FotMob + SkillCorner + StatsBomb 360/大赛/欧冠）：

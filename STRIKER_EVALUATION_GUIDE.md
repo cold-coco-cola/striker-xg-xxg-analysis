@@ -1,6 +1,6 @@
 # 如何科学衡量前锋的进球能力
 
-> **使用说明**：本书面指南采用“科普启发 + 本科概率统计教材”的递进脉络，系统串联**指标痛点、模型公式推导与代码架构**，并将全套实证图表与数据表按章节嵌排到位。文中所有**“待补充｜我的实证观察与解读”**方框均刻意留空，供你对照图表与 CSV 明细独立完成数据分析与报告写作。
+> **阅读导引**：本文档采用“科普启发 + 统计学教材”的递进结构，系统梳理**指标痛点、模型推导与代码实现**，并按章节嵌排了全套 `220 dpi` 实证图表与数据表链接。各章保留的**“待补充｜我的实证观察与解读”**方框刻意留空，供结合图表数值与明细表独立填写个人观察与分析判断。
 
 ---
 
@@ -73,7 +73,7 @@ $$\hat{\boldsymbol{\theta}} = \arg\max_{\beta_0, \boldsymbol{\beta}} \sum_{i=1}^
 
 ### 2.2 自建模型 `My_xG` 的具体形式
 
-对应脚本 [01_diagnose_xg_and_conversion.R](file:///D:/Data%20Analysis%20Project/R/01_diagnose_xg_and_conversion.R) 与工具函数 [helpers.R](file:///D:/Data%20Analysis%20Project/R/helpers.R)，主模型 `M5` 的对数几率表达式直接写为：
+对应脚本 [01_diagnose_xg_and_conversion.R](R/01_diagnose_xg_and_conversion.R) 与工具函数 [helpers.R](R/helpers.R)，主模型 `M5` 的对数几率表达式直接写为：
 
 $$\ln\!\left(\frac{\text{My\_xG}_i}{1 - \text{My\_xG}_i}\right) = \beta_0 + s_5(d_i) + s_4(\theta_i) + \beta_{\text{head}}\mathbb{I}_{\text{head},i} + \beta_{\text{oth}}\mathbb{I}_{\text{oth},i} + \boldsymbol{\beta}_{\text{sit}}^\top \mathbf{I}_{\text{sit},i} + \gamma_1\,\mathbb{I}_{\text{head},i}\ln(1+d_i) + \gamma_2\,\ln(1+d_i)\theta_i + \gamma_3\,\mathbb{I}_{\text{head},i}\theta_i + \boldsymbol{\beta}_{\text{act}}^\top \mathbf{I}_{\text{act},i}$$
 
@@ -83,11 +83,11 @@ $$\ln\!\left(\frac{\text{My\_xG}_i}{1 - \text{My\_xG}_i}\right) = \beta_0 + s_5(
 - **物理交互项 $\gamma_1\mathbb{I}_{\text{head},i}\ln(1+d_i)$ 等**：参考博主「写代码小猴子Tong」的 18 系数逻辑回归设计（距离 5 自由度样条 + 角度 4 自由度样条 + 头球 + 头球 $\times$ 对数距离 + 进攻方式 + 截距），脚射在 $16\text{ m}$ 依然很有威胁，而头球超过 $12\text{ m}$ 后进球率急剧归零；加上“头球 $\times$ 对数距离”等交互项，才能允许不同身体部位和张角随距离以不同速率衰减。
 - **前置动作 $\mathbf{I}_{\text{act},i}$**：利用 `Understat` 记录的 10 类归并前置动作（`Pass`、`Cross`、`Throughball`、`Chipped`、`Rebound` 补射、`TakeOn` 过人、`BallRecovery` 抢断、`Aerial` 争顶、`LayOff_HeadPass` 做球、`Other_None`），捕捉同样射门位置下不同来球方式（例如直塞单刀 vs 停球远射）的难度差异。
 
-工程上，我们将 `M1`（仅线性几何）$\to$ `M2`（加部位情境）$\to$ `M3`（改用样条）$\to$ `M4a`（加头球 $\times$ 对数距离）$\to$ `M4b`（扩展交互项）$\to$ `M5`（加入前置动作）按 **11 折留一赛季交叉验证（LOSO-CV）** 逐级评估（预测第 $s$ 季时仅用其余 10 个赛季训练），避免任何样本内泄露。阶梯选型指标见 [01c_myxg_model_selection.csv](file:///D:/Data%20Analysis%20Project/output/tables/01c_myxg_model_selection.csv)，`M5` 全参数估计见 [01d_myxg_coefficients_main.csv](file:///D:/Data%20Analysis%20Project/output/tables/01d_myxg_coefficients_main.csv)：
+工程上，我们将 `M1`（仅线性几何）$\to$ `M2`（加部位情境）$\to$ `M3`（改用样条）$\to$ `M4a`（加头球 $\times$ 对数距离）$\to$ `M4b`（扩展交互项）$\to$ `M5`（加入前置动作）按 **11 折留一赛季交叉验证（LOSO-CV）** 逐级评估（预测第 $s$ 季时仅用其余 10 个赛季训练），避免任何样本内泄露。阶梯选型指标见 [01c_myxg_model_selection.csv](output/tables/01c_myxg_model_selection.csv)，`M5` 全参数估计见 [01d_myxg_coefficients_main.csv](output/tables/01d_myxg_coefficients_main.csv)：
 
 ![自建 My_xG 物理响应曲线与 11 季样本外校准图](output/figures/fig03_myxg_model_and_curves.png)
 
-> **[待补充｜我的实证观察与解读]**（参考 [01c_myxg_model_selection.csv](file:///D:/Data%20Analysis%20Project/output/tables/01c_myxg_model_selection.csv) 与 `fig03`）
+> **[待补充｜我的实证观察与解读]**（参考 [01c_myxg_model_selection.csv](output/tables/01c_myxg_model_selection.csv) 与 `fig03`）
 > - 对比 `M1` 到 `M5` 的样本外 Log-Loss、BIC 与似然比检验，总结“样条平滑”“物理交互项”“前置动作”三步各自带来了多少提升？
 > - 观察 `fig03` 左图的距离衰减曲线与右图 20 等频分箱校准图，评估 `My_xG` 是否达到无偏校准。
 
@@ -95,13 +95,13 @@ $$\ln\!\left(\frac{\text{My\_xG}_i}{1 - \text{My\_xG}_i}\right) = \beta_0 + s_5(
 
 ### 2.3 `My_xG` 和商业 `xG` 对比
 
-为检验自建模型与商业黑箱模型之间的真实差异，脚本 [01b_myxg_vs_commercial_compare.R](file:///D:/Data%20Analysis%20Project/R/01b_myxg_vs_commercial_compare.R) 在完全相同的 $470{,}044$ 脚射门上对比了**自建 `My_xG`（`M5` 11 折样本外）**与**商业原生 `Understat xG`**，脚本 [07_compare_previous_commercial_plots.R](file:///D:/Data%20Analysis%20Project/R/07_compare_previous_commercial_plots.R) 进一步按射门距离和商业 `xG` 档位分桶拆解偏差原因：
+为检验自建模型与商业黑箱模型之间的真实差异，脚本 [01b_myxg_vs_commercial_compare.R](R/01b_myxg_vs_commercial_compare.R) 在完全相同的 $470{,}044$ 脚射门上对比了**自建 `My_xG`（`M5` 11 折样本外）**与**商业原生 `Understat xG`**，脚本 [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) 进一步按射门距离和商业 `xG` 档位分桶拆解偏差原因：
 
 ![自建 My_xG 与商业 Understat xG 球员累计及 9 核心球星对比](output/figures/fig03b_myxg_vs_commercial_xg.png)
 
 ![My_xG 与商业 Understat xG 差异机理分桶诊断](output/figures/compare_previous_commercial/prev_fig10_myxg_vs_comm_mechanism.png)
 
-- 配套明细：[01g_myxg_vs_commercial_metrics.csv](file:///D:/Data%20Analysis%20Project/output/tables/01g_myxg_vs_commercial_metrics.csv)（逐脚指标）｜ [01h_myxg_vs_commercial_players.csv](file:///D:/Data%20Analysis%20Project/output/tables/01h_myxg_vs_commercial_players.csv)（球员 11 季对照）
+- 配套明细：[01g_myxg_vs_commercial_metrics.csv](output/tables/01g_myxg_vs_commercial_metrics.csv)（逐脚指标）｜ [01h_myxg_vs_commercial_players.csv](output/tables/01h_myxg_vs_commercial_players.csv)（球员 11 季对照）
 
 > **[待补充｜我的实证观察与解读]**（参考 `fig03b`、`prev_fig10` 与 `01g` / `01h`）
 > - 总结两套模型在逐脚层面和球员累计层面的相关度与误差水平。
@@ -123,7 +123,7 @@ $$Z = \frac{G_{\text{np}} - \sum_{i=1}^{S} \text{My\_xG}_i}{\sqrt{\sum_{i=1}^{S}
 
 ![11 季自建 My_xG 非点球超额终结伯努利波动漏斗图](output/figures/fig01_conversion_funnel_myxg.png)
 
-- 配套审计表：[01a_bernoulli_z_audit.csv](file:///D:/Data%20Analysis%20Project/output/tables/01a_bernoulli_z_audit.csv)
+- 配套审计表：[01a_bernoulli_z_audit.csv](output/tables/01a_bernoulli_z_audit.csv)
 
 > **[待补充｜我的实证观察与解读]**（参考 `fig01` 与 `01a_bernoulli_z_audit.csv`）
 > - 观察单赛季与 11 季累计样本中 $|Z| > 1.96$ 的比例，识别哪些球星明显跳出了 95% 随机波动通道，哪些仍位于灰色置信带内部。
@@ -138,7 +138,7 @@ $$G - \text{xG} \;=\; \underbrace{(\text{PSxG}_0 - \text{xG})}_{\text{前锋射�
 
 ![PSxG 前锋脚法增值 vs 门将扑救与运气拆解双拼图](output/figures/fig02_psxg_decomposition.png)
 
-- 配套方差表：[01b_psxg_decomposition.csv](file:///D:/Data%20Analysis%20Project/output/tables/01b_psxg_decomposition.csv)
+- 配套方差表：[01b_psxg_decomposition.csv](output/tables/01b_psxg_decomposition.csv)
 
 > **[待补充｜我的实证观察与解读]**（参考 `fig02` 与 `01b_psxg_decomposition.csv`）
 > - 结合 `01b` 的方差占比，判断 $G - \text{xG}$ 的离散度中“前锋脚法”与“门将/运气”各占多少，并举例对比图上代表性球星。
@@ -147,7 +147,7 @@ $$G - \text{xG} \;=\; \underbrace{(\text{PSxG}_0 - \text{xG})}_{\text{前锋射�
 
 ### 3.3 连击高估与造点遗漏
 
-还有两处记账细节（汇总于 [01f_xg_blindspots.csv](file:///D:/Data%20Analysis%20Project/output/tables/01f_xg_blindspots.csv)）：
+还有两处记账细节（汇总于 [01f_xg_blindspots.csv](output/tables/01f_xg_blindspots.csv)）：
 - **同回合连击高估**：同一进攻回合内连续补射 $m$ 脚最多只能进 1 球，直接累加可能使单回合总预期超过 $1$，需按概率并集 $1 - \prod_{j=1}^m (1 - \text{xG}_j)$ 核查。
 - **造点遗漏**：无球反越位造出点球（`PKwon`）却由队友主罚时，本人非点球期望记零，敏感性分析时可附列加回 $0.76 \times \text{PKwon}$。
 
@@ -187,17 +187,17 @@ $$G_{\text{np}} - \text{xxG}_{\text{总}} \;=\; \underbrace{(\text{My\_xG}_{\tex
 
 ### 4.3 基准模型估计与队友对照
 
-对应脚本 [00_prepare_cache.R](file:///D:/Data%20Analysis%20Project/R/00_prepare_cache.R) 与 [02_xshot_and_goal_decomposition.R](file:///D:/Data%20Analysis%20Project/R/02_xshot_and_goal_decomposition.R)，在将 11 季 `Understat` 自建 `My_xG` 与同期 `FBref` 基础面板（仅用出场分钟、位置、年龄、造点与球队控球率，**零商业 `xG`**）匹配得到 `10,543` 条合格球员-赛季样本后，通过**加权最小二乘（WLS，权重为 $M_{90,i}$）+ 留一俱乐部交叉验证**拟合每 90 分钟基准 $Y_{90,i} \in \{S_{\text{off},90}, S_{\text{on},90}, \text{My\_xG}_{\text{off},90}, \text{My\_xG}_{\text{on},90}\}$：
+对应脚本 [00_prepare_cache.R](R/00_prepare_cache.R) 与 [02_xshot_and_goal_decomposition.R](R/02_xshot_and_goal_decomposition.R)，在将 11 季 `Understat` 自建 `My_xG` 与同期 `FBref` 基础面板（仅用出场分钟、位置、年龄、造点与球队控球率，**零商业 `xG`**）匹配得到 `10,543` 条合格球员-赛季样本后，通过**加权最小二乘（WLS，权重为 $M_{90,i}$）+ 留一俱乐部交叉验证**拟合每 90 分钟基准 $Y_{90,i} \in \{S_{\text{off},90}, S_{\text{on},90}, \text{My\_xG}_{\text{off},90}, \text{My\_xG}_{\text{on},90}\}$：
 
 $$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{pos},i} + \boldsymbol{\alpha}_{\text{comp}}^\top \mathbf{I}_{\text{comp},i} + \boldsymbol{\alpha}_{\text{yr}}^\top \mathbf{I}_{\text{yr},i} + \alpha_1\,\text{team\_Poss}_i + \alpha_2\,\text{team\_Poss}_i^2 + \alpha_3\,\text{team\_FW\_Share}_i + \alpha_4\,\text{opp\_My\_npxGA}_{90,i} + \varepsilon_i$$
 
-式子全部控制位于射门上游或外生层面的因素：**球员位置、联赛、赛季、球队控球率（含二次项）、队内正印前锋出场占比**（区分单/双前锋体系分流）以及**基于 `My_xG` 算出的同联赛留出本队对手场均失球预期**，刻意回避“禁区喂球传中”（防止减掉前锋自己跑出来的接应传球）和“队友射门数”（防止零和开火权内生性）。同时在回归外部计算同队同季其余进攻手人均超额射门 `teammates_att_S_excess_90`，检验是**协同做大蛋糕**还是**资源单极倾斜**（回归系数见 [02a_main11yr_wls_summary.csv](file:///D:/Data%20Analysis%20Project/output/tables/02a_main11yr_wls_summary.csv)，全员结果见 [02_main11yr_player_decomposition.csv](file:///D:/Data%20Analysis%20Project/output/tables/02_main11yr_player_decomposition.csv)）。
+式子全部控制位于射门上游或外生层面的因素：**球员位置、联赛、赛季、球队控球率（含二次项）、队内正印前锋出场占比**（区分单/双前锋体系分流）以及**基于 `My_xG` 算出的同联赛留出本队对手场均失球预期**，刻意回避“禁区喂球传中”（防止减掉前锋自己跑出来的接应传球）和“队友射门数”（防止零和开火权内生性）。同时在回归外部计算同队同季其余进攻手人均超额射门 `teammates_att_S_excess_90`，检验是**协同做大蛋糕**还是**资源单极倾斜**（回归系数见 [02a_main11yr_wls_summary.csv](output/tables/02a_main11yr_wls_summary.csv)，全员结果见 [02_main11yr_player_decomposition.csv](output/tables/02_main11yr_player_decomposition.csv)）。
 
 ---
 
 ### 4.4 11 季实证图表
 
-全套对比由 [06_player_case_comparison.R](file:///D:/Data%20Analysis%20Project/R/06_player_case_comparison.R) 输出（全周期汇总表见 [06a_main11yr_stars_career_compare.csv](file:///D:/Data%20Analysis%20Project/output/tables/06a_main11yr_stars_career_compare.csv)，逐季明细见 [06b_main11yr_stars_by_season.csv](file:///D:/Data%20Analysis%20Project/output/tables/06b_main11yr_stars_by_season.csv)）。所有散点图统一标出 13 位关注球星（红点）及自动识别的 X/Y 正向极值点（绿菱形）。
+全套对比由 [06_player_case_comparison.R](R/06_player_case_comparison.R) 输出（全周期汇总表见 [06a_main11yr_stars_career_compare.csv](output/tables/06a_main11yr_stars_career_compare.csv)，逐季明细见 [06b_main11yr_stars_by_season.csv](output/tables/06b_main11yr_stars_by_season.csv)）。所有散点图统一标出 13 位关注球星（红点）及自动识别的 X/Y 正向极值点（绿菱形）。
 
 #### 产量与效率、无球与有球
 
@@ -231,11 +231,11 @@ $$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{
 
 #### 与商业 `xG` 旧口径对照
 
-为对比“11 季统一自建 `My_xG`”与“旧版 `FBref 2018–2025` 8 季商业 `Opta xG`”之间的差异，脚本 [07_compare_previous_commercial_plots.R](file:///D:/Data%20Analysis%20Project/R/07_compare_previous_commercial_plots.R) 保留了旧版图集并生成并列对照图：
+为对比“11 季统一自建 `My_xG`”与“旧版 `FBref 2018–2025` 8 季商业 `Opta xG`”之间的差异，脚本 [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) 保留了旧版图集并生成并列对照图：
 
 ![旧版8季商业xG vs 新版11季自建My_xG 9大球星直接对照](output/figures/compare_previous_commercial/prev_fig09_side_by_side_old_vs_new_9stars.png)
 
-- 其余旧版对照图：[prev_fig04](file:///D:/Data%20Analysis%20Project/output/figures/compare_previous_commercial/prev_fig04_fbref8yr_volume_vs_efficiency.png) ｜ [prev_fig05](file:///D:/Data%20Analysis%20Project/output/figures/compare_previous_commercial/prev_fig05_fbref8yr_offball_vs_onball.png) ｜ [prev_fig06](file:///D:/Data%20Analysis%20Project/output/figures/compare_previous_commercial/prev_fig06_fbref8yr_qty_vs_quality.png) ｜ [prev_fig07](file:///D:/Data%20Analysis%20Project/output/figures/compare_previous_commercial/prev_fig07_fbref8yr_usage_concentration.png) ｜ [prev_fig08](file:///D:/Data%20Analysis%20Project/output/figures/compare_previous_commercial/prev_fig08_fbref8yr_9stars_decomp_bar.png)
+- 其余旧版对照图：[prev_fig04](output/figures/compare_previous_commercial/prev_fig04_fbref8yr_volume_vs_efficiency.png) ｜ [prev_fig05](output/figures/compare_previous_commercial/prev_fig05_fbref8yr_offball_vs_onball.png) ｜ [prev_fig06](output/figures/compare_previous_commercial/prev_fig06_fbref8yr_qty_vs_quality.png) ｜ [prev_fig07](output/figures/compare_previous_commercial/prev_fig07_fbref8yr_usage_concentration.png) ｜ [prev_fig08](output/figures/compare_previous_commercial/prev_fig08_fbref8yr_9stars_decomp_bar.png)
 
 > **[待补充｜我的实证观察与解读]**（参考 `prev_fig09`）
 > - 对比左右两栏，说明将时间窗口前移囊括 2014/15–2017/18 并换用自建 `My_xG` 后，对哪些球星的排序与三分解结构带来了显著修正。
@@ -244,7 +244,7 @@ $$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{
 
 ## 第 5 章｜禁区内与禁区外对比
 
-仅看全场地累计指标容易掩盖射手的活动热区：禁区抢点型中锋与禁区外高频远射型前锋的转化率、机会质量与终结超额往往截然不同。在 [08_inside_vs_outside_box_analysis.R](file:///D:/Data%20Analysis%20Project/R/08_inside_vs_outside_box_analysis.R) 中，按国际足联标准球场尺寸切分**禁区内**（大禁区 $x_m \ge 88.5\text{ m},\; |y_m - 34| \le 20.16\text{ m}$）与**禁区外**（并在附表中细拆小禁区 6 码区 / 大禁区其余 / 禁区外三区），对比区域分化以及两种 `xG` 在不同空间的差异：
+仅看全场地累计指标容易掩盖射手的活动热区：禁区抢点型中锋与禁区外高频远射型前锋的转化率、机会质量与终结超额往往截然不同。在 [08_inside_vs_outside_box_analysis.R](R/08_inside_vs_outside_box_analysis.R) 中，按国际足联标准球场尺寸切分**禁区内**（大禁区 $x_m \ge 88.5\text{ m},\; |y_m - 34| \le 20.16\text{ m}$）与**禁区外**（并在附表中细拆小禁区 6 码区 / 大禁区其余 / 禁区外三区），对比区域分化以及两种 `xG` 在不同空间的差异：
 
 ![禁区内 vs 禁区外射门频率与超额终结散点双拼](output/figures/fig11_box_split_scatter_pair.png)
 
@@ -252,7 +252,7 @@ $$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{
 
 ![分区域校对：禁区内 vs 禁区外实际进球、商业xG与自建My_xG](output/figures/fig13_box_split_myxg_vs_comm_by_zone.png)
 
-- 配套区域表：[08a_box_split_all_players.csv](file:///D:/Data%20Analysis%20Project/output/tables/08a_box_split_all_players.csv)（全样本）｜ [08b_box_split_stars_13.csv](file:///D:/Data%20Analysis%20Project/output/tables/08b_box_split_stars_13.csv)（13 球星）｜ [08c_three_zone_stars_9.csv](file:///D:/Data%20Analysis%20Project/output/tables/08c_three_zone_stars_9.csv)（9 核心球星三分区）
+- 配套区域表：[08a_box_split_all_players.csv](output/tables/08a_box_split_all_players.csv)（全样本）｜ [08b_box_split_stars_13.csv](output/tables/08b_box_split_stars_13.csv)（13 球星）｜ [08c_three_zone_stars_9.csv](output/tables/08c_three_zone_stars_9.csv)（9 核心球星三分区）
 
 > **[待补充｜我的实证观察与解读]**（参考 `fig11`、`fig12`、`fig13` 与 `08a`–`08c`）
 > - 结合 `fig11` 与 `fig12`，归纳 9 位核心球星在“禁区内占比”“禁区内外转化率”及“禁区内外超额终结”上的典型分化。
@@ -266,13 +266,13 @@ $$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{
 
 ### 6.1 方差贡献分解
 
-设净超额进球贡献总和为 $Y = X_1 + X_2 + X_3$（分别对应无球创造、有球自创与射门效率）。借助协方差展开恒等式 $\text{Var}(Y) = \sum_{k=1}^3 \text{Cov}(X_k, Y)$，在主分析 11 季与微观补充样本上同步计算三项各自的精确方差解释比例（详情见 [04_validation_and_reliability.R](file:///D:/Data%20Analysis%20Project/R/04_validation_and_reliability.R) 与 [04_validation_summary.csv](file:///D:/Data%20Analysis%20Project/output/tables/04_validation_summary.csv)）：
+设净超额进球贡献总和为 $Y = X_1 + X_2 + X_3$（分别对应无球创造、有球自创与射门效率）。借助协方差展开恒等式 $\text{Var}(Y) = \sum_{k=1}^3 \text{Cov}(X_k, Y)$，在主分析 11 季与微观补充样本上同步计算三项各自的精确方差解释比例（详情见 [04_validation_and_reliability.R](R/04_validation_and_reliability.R) 与 [04_validation_summary.csv](output/tables/04_validation_summary.csv)）：
 
 $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \sum_{k=1}^{3} w_k \equiv 1$$
 
 ### 6.2 光学追踪边界检验
 
-传统事件流无法捕捉“通过无球跑动扯开防线但最终没接到球”的隐性贡献。在 [05_skillcorner_boundary_check.R](file:///D:/Data%20Analysis%20Project/R/05_skillcorner_boundary_check.R) 中，利用 20 场配备 10Hz 光学追踪标签的 `SkillCorner` 数据（9,898 条 `off_ball_run`），将全部无球跑动划入 4 个互斥结局桶（形成射门、接到未射、传出未接、未获传球，见 [05_skillcorner_offball_boundary.csv](file:///D:/Data%20Analysis%20Project/output/tables/05_skillcorner_offball_boundary.csv)）：
+传统事件流无法捕捉“通过无球跑动扯开防线但最终没接到球”的隐性贡献。在 [05_skillcorner_boundary_check.R](R/05_skillcorner_boundary_check.R) 中，利用 20 场配备 10Hz 光学追踪标签的 `SkillCorner` 数据（9,898 条 `off_ball_run`），将全部无球跑动划入 4 个互斥结局桶（形成射门、接到未射、传出未接、未获传球，见 [05_skillcorner_offball_boundary.csv](output/tables/05_skillcorner_offball_boundary.csv)）：
 
 ![主分析与微观补充方差贡献对照 vs SkillCorner 光学追踪无球跑动边界](output/figures/fig10_variance_and_skillcorner_pair.png)
 
@@ -288,7 +288,7 @@ $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \su
 
 ### 7.1 防守空间坐标消融
 
-在 `StatsBomb 15/16` 的 $35{,}739$ 脚非点球射门上执行 5 折匹配交叉验证，对比只用主模型同类特征的无防守坐标版 `SB_MainLike_NoDefCoords` 与额外加入 `freeze_frame` 空间变量（扇面封堵人数、2 码紧逼人数、最近防守人距离、门将位置、`first_time`、`under_pressure`）的满配版 `SB_Full_WithFreezeFrame`（数据见 [01e_suppA_sb_freezeframe_ablation.csv](file:///D:/Data%20Analysis%20Project/output/tables/01e_suppA_sb_freezeframe_ablation.csv)）：
+在 `StatsBomb 15/16` 的 $35{,}739$ 脚非点球射门上执行 5 折匹配交叉验证，对比只用主模型同类特征的无防守坐标版 `SB_MainLike_NoDefCoords` 与额外加入 `freeze_frame` 空间变量（扇面封堵人数、2 码紧逼人数、最近防守人距离、门将位置、`first_time`、`under_pressure`）的满配版 `SB_Full_WithFreezeFrame`（数据见 [01e_suppA_sb_freezeframe_ablation.csv](output/tables/01e_suppA_sb_freezeframe_ablation.csv)）：
 
 ![补充实验A：StatsBomb 15/16 缺失防守坐标定量消融](output/figures/fig_supp01_freezeframe_ablation.png)
 
@@ -299,7 +299,7 @@ $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \su
 
 ### 7.2 微观回合级 `xShot` 与抢点画像
 
-在 `StatsBomb 15/16` 重建的 **295,560 个进攻回合与稳定阵容区间（`Stint`）** 上（脚本 [03_micro_statsbomb_and_wyscout.R](file:///D:/Data%20Analysis%20Project/R/03_micro_statsbomb_and_wyscout.R)），依据 `Carry <= 5` 码（同步对比 $3/8$ 码敏感性并与 `Understat` 规则交叉校准，见 [03b_threshold_sensitivity.csv](file:///D:/Data%20Analysis%20Project/output/tables/03b_threshold_sensitivity.csv)）精细界定无球/有球，再用两部逻辑回归 + 全期望公式控制**角色 $\times$ 阵型、回合起始三区、进攻形态、实时比分、主客场、联赛与对手防线**（[03e](file:///D:/Data%20Analysis%20Project/output/tables/03e_sb1516_xshot_model_coefs.csv)、[03d](file:///D:/Data%20Analysis%20Project/output/tables/03d_sb1516_possession_decomp.csv)、[06c](file:///D:/Data%20Analysis%20Project/output/tables/06c_suppB_sb1516_stars_compare.csv)），并补充无球抢点难度画像（[03a](file:///D:/Data%20Analysis%20Project/output/tables/03a_sb1516_micro_profile.csv)、[06d](file:///D:/Data%20Analysis%20Project/output/tables/06d_suppB_sb1516_poaching_profile.csv)）：
+在 `StatsBomb 15/16` 重建的 **295,560 个进攻回合与稳定阵容区间（`Stint`）** 上（脚本 [03_micro_statsbomb_and_wyscout.R](R/03_micro_statsbomb_and_wyscout.R)），依据 `Carry <= 5` 码（同步对比 $3/8$ 码敏感性并与 `Understat` 规则交叉校准，见 [03b_threshold_sensitivity.csv](output/tables/03b_threshold_sensitivity.csv)）精细界定无球/有球，再用两部逻辑回归 + 全期望公式控制**角色 $\times$ 阵型、回合起始三区、进攻形态、实时比分、主客场、联赛与对手防线**（[03e](output/tables/03e_sb1516_xshot_model_coefs.csv)、[03d](output/tables/03d_sb1516_possession_decomp.csv)、[06c](output/tables/06c_suppB_sb1516_stars_compare.csv)），并补充无球抢点难度画像（[03a](output/tables/03a_sb1516_micro_profile.csv)、[06d](output/tables/06d_suppB_sb1516_poaching_profile.csv)）：
 
 ![补充实验B：微观回合级 xShot 机制解析](output/figures/fig_supp02_micro_xshot_mechanism.png)
 
@@ -340,17 +340,17 @@ $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \su
 
 ### 8.3 数据集与脚本总表
 
-所有分析脚本基于本地 `R 4.6.1` 与公共函数库 [helpers.R](file:///D:/Data%20Analysis%20Project/R/helpers.R)，本地 8 大数据源规模与字段全貌见 [DATA_MANUAL.md](file:///D:/Data%20Analysis%20Project/DATA_MANUAL.md)：
+所有分析脚本基于本地 `R 4.6.1` 与公共函数库 [helpers.R](R/helpers.R)，本地 8 大数据源规模与字段全貌见 [DATA_MANUAL.md](DATA_MANUAL.md)：
 
 | 脚本源码（点击打开） | 定位 | 核心方法与实现任务 | 主要输出表与图表 |
 | :--- | :---: | :--- | :--- |
-| [00_prepare_cache.R](file:///D:/Data%20Analysis%20Project/R/00_prepare_cache.R) | 数据底座 | 11 季物理标定、`h_a`/`Rebound` 修复、FBref 11 季零黑盒基础对齐（`99.69%`） | `understat_shots_clean.rds`, `unified_11yr_panel.rds` |
-| [01_diagnose_xg_and_conversion.R](file:///D:/Data%20Analysis%20Project/R/01_diagnose_xg_and_conversion.R) | 主线 + 补充A | 6 阶样条/交互 `My_xG` 选型（11 折 LOSO-CV）、11 季漏斗、`PSxG`、SB 防守帧消融 | `01a`–`01f.csv`, `fig01–03`, `fig_supp01` |
-| [01b_myxg_vs_commercial_compare.R](file:///D:/Data%20Analysis%20Project/R/01b_myxg_vs_commercial_compare.R) | 商业对照 | 同样本对比 11 季样本外自建 `My_xG` 与商业 `Understat xG` | `01g`–`01h.csv`, `fig03b` |
-| [02_xshot_and_goal_decomposition.R](file:///D:/Data%20Analysis%20Project/R/02_xshot_and_goal_decomposition.R) | 主线核心 | 11 季零商业 `xG` 上游供给 WLS（留一俱乐部 CV）、精确三分解（误差 $< 10^{-8}$） | `02`, `02a`, `unified_11yr_decomp_panel.rds` |
-| [03_micro_statsbomb_and_wyscout.R](file:///D:/Data%20Analysis%20Project/R/03_micro_statsbomb_and_wyscout.R) | 补充 B | StatsBomb 15/16 单回合逻辑回归 `xShot` / `xxG`、Carry 3/5/8 敏感性 | `03a/b/d/e.csv`, `fig_supp02` |
-| [04_validation_and_reliability.R](file:///D:/Data%20Analysis%20Project/R/04_validation_and_reliability.R) | 收束检验 | 主分析与微观精确协方差方差贡献分解（和恒为 1）、全局防倾斜审计 | `04_validation_summary.csv` |
-| [05_skillcorner_boundary_check.R](file:///D:/Data%20Analysis%20Project/R/05_skillcorner_boundary_check.R) | 检验 + 补充C | SkillCorner 10Hz `off_ball_run` 四分类边界与框架收束对比图 | `05_skillcorner_offball_boundary.csv`, `fig10` |
-| [06_player_case_comparison.R](file:///D:/Data%20Analysis%20Project/R/06_player_case_comparison.R) | 主图集 | 13 星/9 核 11 季全周期散点、对比条形与逐年演进轨迹 + 补充 B 附图 | `06a`–`06d.csv`, `fig04–09`, `fig_supp03–04` |
-| [07_compare_previous_commercial_plots.R](file:///D:/Data%20Analysis%20Project/R/07_compare_previous_commercial_plots.R) | 方法对照 | 重绘旧版 8 季商业 `xG` 图集、新旧 9 星并列图与偏差分桶机理图 | `compare_previous_commercial/prev_fig04–10` |
-| [08_inside_vs_outside_box_analysis.R](file:///D:/Data%20Analysis%20Project/R/08_inside_vs_outside_box_analysis.R) | 空间专题 | 禁区内 vs 禁区外及三分区拆解（射门结构、终结超额与两种 `xG` 分区校对） | `08a`–`08c.csv`, `fig11–13` |
+| [00_prepare_cache.R](R/00_prepare_cache.R) | 数据底座 | 11 季物理标定、`h_a`/`Rebound` 修复、FBref 11 季零黑盒基础对齐（`99.69%`） | `understat_shots_clean.rds`, `unified_11yr_panel.rds` |
+| [01_diagnose_xg_and_conversion.R](R/01_diagnose_xg_and_conversion.R) | 主线 + 补充A | 6 阶样条/交互 `My_xG` 选型（11 折 LOSO-CV）、11 季漏斗、`PSxG`、SB 防守帧消融 | `01a`–`01f.csv`, `fig01–03`, `fig_supp01` |
+| [01b_myxg_vs_commercial_compare.R](R/01b_myxg_vs_commercial_compare.R) | 商业对照 | 同样本对比 11 季样本外自建 `My_xG` 与商业 `Understat xG` | `01g`–`01h.csv`, `fig03b` |
+| [02_xshot_and_goal_decomposition.R](R/02_xshot_and_goal_decomposition.R) | 主线核心 | 11 季零商业 `xG` 上游供给 WLS（留一俱乐部 CV）、精确三分解（误差 $< 10^{-8}$） | `02`, `02a`, `unified_11yr_decomp_panel.rds` |
+| [03_micro_statsbomb_and_wyscout.R](R/03_micro_statsbomb_and_wyscout.R) | 补充 B | StatsBomb 15/16 单回合逻辑回归 `xShot` / `xxG`、Carry 3/5/8 敏感性 | `03a/b/d/e.csv`, `fig_supp02` |
+| [04_validation_and_reliability.R](R/04_validation_and_reliability.R) | 收束检验 | 主分析与微观精确协方差方差贡献分解（和恒为 1）、全局防倾斜审计 | `04_validation_summary.csv` |
+| [05_skillcorner_boundary_check.R](R/05_skillcorner_boundary_check.R) | 检验 + 补充C | SkillCorner 10Hz `off_ball_run` 四分类边界与框架收束对比图 | `05_skillcorner_offball_boundary.csv`, `fig10` |
+| [06_player_case_comparison.R](R/06_player_case_comparison.R) | 主图集 | 13 星/9 核 11 季全周期散点、对比条形与逐年演进轨迹 + 补充 B 附图 | `06a`–`06d.csv`, `fig04–09`, `fig_supp03–04` |
+| [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) | 方法对照 | 重绘旧版 8 季商业 `xG` 图集、新旧 9 星并列图与偏差分桶机理图 | `compare_previous_commercial/prev_fig04–10` |
+| [08_inside_vs_outside_box_analysis.R](R/08_inside_vs_outside_box_analysis.R) | 空间专题 | 禁区内 vs 禁区外及三分区拆解（射门结构、终结超额与两种 `xG` 分区校对） | `08a`–`08c.csv`, `fig11–13` |
