@@ -1,6 +1,6 @@
 # 足球数据分析公开数据集本地手册（DATA MANUAL）
 
-> **说明**：本手册记录存放在 `data/` 目录下的全部本地公开数据集的目录结构、实测规模、赛季覆盖、字段字典、坐标系与常见踩坑点，供后续用 R 自主开展探索与建模时快速查阅。所有数据规模、行数、列名与枚举值均经本地元数据脚本实测核验（共 **4,367** 个文件，总体积 **9,514.27 MB ≈ 9.29 GB**，无 `.part` 残留文件）。
+> **说明**：本手册记录存放在 `data/` 目录下的全部本地公开数据集的目录结构、实测规模、赛季覆盖、字段字典、坐标系与常见踩坑点，供后续用 R 自主开展探索与建模时快速查阅。所有数据规模、行数、列名与枚举值均经本地元数据脚本实测核验（11footy 加入前约 9.29 GiB，新增规模见 2.8 节）。
 
 ---
 
@@ -13,9 +13,10 @@ striker-xg-xxg-analysis/
 ├── DATA_MANUAL.md                     # 本数据手册
 ├── scripts\
 │   ├── download_datasets.py           # 断点续传下载与自动解压脚本
+│   ├── extract_11footy_matches.py     # 从 SQLite 提取逐场赛程和出场记录
 │   ├── inspect_rds_metadata.R         # .rds 文件元数据扫描脚本
 │   └── inspect_raw_metadata.py        # .csv / .json 元数据扫描脚本
-└── data\                              # 本地数据包根目录 (9,514.27 MB)
+└── data\                              # 本地数据包根目录
     ├── understat_shots\               # [132.50 MB] 5 个 .rds (2014–2025 五大联赛逐次射门)
     ├── fbref_big5_season\             # [ 97.24 MB] 21 个 .rds (2010–2026 五大联赛赛季汇总)
     ├── fbref_match_shooting\          # [ 88.07 MB] 5 个 .csv (2018–2026 五大联赛逐场射门)
@@ -23,7 +24,8 @@ striker-xg-xxg-analysis/
     ├── fotmob_match_details\          # [103.34 MB] 8 个 .rds (欧冠/欧联/欧洲杯/五大联赛射门图)
     ├── wyscout_2017_18\               # [1007.54 MB] 24 个文件 (17/18 五大联赛+18世界杯+16欧洲杯全事件)
     ├── statsbomb\                     # [7964.49 MB] 4,233 个文件 (1,955 场全事件 + 293 场 360 空间帧)
-    └── skillcorner\                   # [ 89.56 MB] 61 个文件 (20 场澳超追踪衍生动态事件, 含 off_ball_run)
+    ├── skillcorner\                   # [ 89.56 MB] 61 个文件 (20 场澳超追踪衍生动态事件, 含 off_ball_run)
+    └── 11footy/                       # 五大联赛与球员主表共 6 个 SQLite 库
 ```
 
 ### 1.2 数据源全景速查表
@@ -38,6 +40,8 @@ striker-xg-xxg-analysis/
 | `wyscout_2017_18/` | Wyscout Open Dataset (Figshare) | 17/18 五大联赛 + 2018 世界杯 + 2016 欧洲杯 | 逐次比赛事件 | 1,941 场 / 325.1 万事件 | `.json` + `.csv` | **无原生 `xG`**，含 `[0,100]` 起止坐标 |
 | `statsbomb/` | Hudl StatsBomb Open Data | 2024/2020 欧洲杯、2022/2018 世界杯、2024 美洲杯、15/16 四大联赛整季+药厂、欧冠决赛等 | 逐次事件 + 阵容 + 360 空间帧 | 1,955 场（含 **293 场 360**） | `.json` | 含 `statsbomb_xg`、`freeze_frame`、`under_pressure` |
 | `skillcorner/` | SkillCorner Open Data | 2024/25 澳超（2024-11 至 2025-05） | 10Hz 追踪衍生动态事件 | 20 场 / 94,361 动态事件 | `.csv` + `.json` | **9,898 条明确标注的 `off_ball_run`** |
+
+| `11footy/` | fm-devlab 社区阵容档案 | 分析窗口为五大联赛 2014/15–2023/24 | 赛程、阵型、首发位置与球员出场 | 18,085 条常规赛赛程、521,790 次出场 | `.db.xz` / `.db` | 主线使用阵容与出场，射门目标来自 Understat |
 
 ---
 
@@ -85,7 +89,8 @@ striker-xg-xxg-analysis/
   1. FBref 以**赛季结束年份**命名（如 `2018` 代表 `2017/18` 赛季）。
   2. 凡包含 `2010–2017` 的表（如 `big5_player_shooting`），Opta 高阶指标列（如 `xG_Expected`、`npxG_Expected`）在 **`2010–2017` 全部为 `NA`**，**从 `2018`（2017/18 赛季）起才连续完整有值**（`2018`–`2025` 为完整 8 个赛季）。
   3. 含 `2026` 的 5 张表（`standard`、`shooting`、`playing_time`、`passing`、`passing_types`），其 `2026` 年份仅覆盖至 `2025-09` 归档时点的赛季初数据，跨赛季比较时建议过滤 `Season_End_Year <= 2025`。
-  4. **关于 `big5_player_gca`**：注意当前 release 中仅含 `big5_team_gca.rds`（无单独的 `player_gca` 表），但球员逐场的 `SCA`（前序两个创造动作明细 `Player_SCA_1/2`、`Event_SCA_1/2`）可在 `fbref_match_shooting/` 里直接获取！
+  4. **重要实测补遗（`2025` 年即 `2024/25` 赛季表级差异）**：`big5_player_standard.rds`、`shooting`、`passing` 在 `Season_End_Year == 2025` 为完整赛季（球员均值 `13.47` 个 90 分钟），但所有 **`big5_team_*.rds`（球队表均值 `Mins_Per_90_Playing = 7.23`，往年约 `37.3`）** 及 `big5_player_misc.rds` / `possession` / `defense`（均值 `3.49`）在该归档中仅覆盖 **`2024/25` 开季前约 7 轮**。因此本项目将第 1–5 章全部主线严格统一并锁定为 `Season_End_Year %in% 2015:2024`（对应 `Understat` `2014–2023`，即 `2014/15–2023/24` 共 10 个完整赛季）。
+  5. **关于 `big5_player_gca`**：注意当前 release 中仅含 `big5_team_gca.rds`（无单独的 `player_gca` 表），但球员逐场的 `SCA`（前序两个创造动作明细 `Player_SCA_1/2`、`Event_SCA_1/2`）可在 `fbref_match_shooting/` 里直接获取！
 
 ---
 
@@ -209,7 +214,28 @@ striker-xg-xxg-analysis/
     - `pulling_half_space`（向肋部半空间拉扯，294）
     - `underlap`（内切肋部套插，233）
   - **关键列示例（共 322 列）**：起止帧 `frame_start/end`（10Hz）、起止坐标 `x_start/y_start` 与 `x_end/y_end`、跑动速度与距离（`speed_avg`, `distance_covered`）、**`targeted` 与 `received`（跑了之后队友到底传没传、接没接到！）**、`received_in_space`、`separation_start / separation_end / separation_gain`（跑动前后的摆脱距离变化！）、`n_opponents_bypassed`、`lead_to_shot`、`lead_to_goal`、`xthreat`、`xpass_completion`。
-- **定位说明**：因样本仅为 20 场澳超，不适合用于欧洲顶级球星个人排名，但极适合用来**① 借鉴专业追踪体系如何严格分类和定义无球跑动；② 作为方法论参照，检验纯事件数据（无连续追踪）到底漏掉了多大比例的“跑了但队友没传”的无球跑动**。
+- **定位说明**：因样本仅为 20 场澳超，当前精简版主线流水线已不再调用此目录；保留于 `data/` 作为原始参考数据，便于后续独立探索无球追踪事件。
+
+---
+
+### 2.8 `11footy/`（五大联赛赛程与比赛阵容）
+
+固定发行版 `11footy-2026-11-10` 含英超、西甲、意甲、德甲、法甲的五个比赛库及 `players.db`。六个压缩档合计约 156.5 MiB，解压约 615.9 MiB。`--tier 11footy` 和 `--tier all` 均校验固定版本的 SHA-256，已有 SQLite 文件可直接复用。[11footy 发行版](https://github.com/fm-devlab/11footy-dataset/releases/tag/11footy-2026-11-10)
+
+| 表 | 使用的字段与用途 |
+| :--- | :--- |
+| `seasons`、`matches`、`teams` | 赛季起始年、`stage`、`match_id`、`local_date`、主客队 ID 和名称。使用 `stage IS NULL` 筛出常规赛。 |
+| `match_players` | `match_id`、`team_id`、`player_id`、`started`、`position_code`、`minutes_played`。按三键连接出场统计。 |
+| `player_match_statistics` | 阵容分钟缺失时补用 `minutes_played`，`goals` 和 `shots` 用于跨源身份核验。 |
+| `match_team_sheets`、`players` | `formation` 用于阵型核对。姓名、简称和出生日期用于跨源球员对齐。 |
+
+2014–2023 起始赛季提取 18,085 条常规赛赛程和 521,790 次有效出场。出场仅保留 1–90 分钟。`RCF` 在已核验的阵型中指单前锋身后的支援位置，按 AM 处理。经联赛–赛季与主客队对齐，保留 Understat 全部 18,083 场常规赛。球员身份再用 FBref 和 Understat 证据核对，比赛级 PPML 最终使用 264,002 次出场、9,538 个球员赛季和 160 家俱乐部。[提取脚本](scripts/extract_11footy_matches.py)
+
+感谢 11footy（fm-devlab）维护社区档案。该发行版采用 CC BY-NC 4.0，使用或再分发前请查阅上游条款及署名要求。[上游许可](https://github.com/fm-devlab/11footy-dataset/blob/main/LICENSE)
+
+### 2.9 `assets/avatars/`（球星肖像素材与署名）
+
+8 位核心球星的圆形肖像由 [fetch_player_avatars.py](scripts/fetch_player_avatars.py) 从 Wikimedia Commons 公开许可照片裁切生成，用于核心柱状图与梅罗分布定位图。每张肖像对应的原始文件名、来源页面与 Creative Commons 署名详见 [ATTRIBUTION.md](assets/avatars/ATTRIBUTION.md)。
 
 ---
 
@@ -291,5 +317,7 @@ wy_wc   <- fromJSON("data/wyscout_2017_18/events/events_World_Cup.json", flatten
     `python -u scripts/download_datasets.py --tier core --workers 12`
   - StatsBomb 2015/16 五大联赛全季：
     `python -u scripts/download_datasets.py --tier statsbomb_1516 --workers 8`
+  - 11footy 五大联赛比赛阵容与球员主表：
+    `python -u scripts/download_datasets.py --tier 11footy`
   - **可选扩展**：若后续想补齐 FBref 逐场级 `possession` 与 `misc` 明细表（约 400 MB）：
     `python -u scripts/download_datasets.py --tier core --include-fbref-full-match`

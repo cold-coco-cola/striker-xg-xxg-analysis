@@ -1,12 +1,13 @@
 # ==============================================================================
 # R/01b_myxg_vs_commercial_compare.R
-# 第 1b 步：自建透明 My_xG (M5 11 折留一赛季样本外) vs 商业 Understat xG 专项对比
+# 第 1b 步：参考自建 My_xG (M5 10 折留一赛季样本外) vs 主口径 Understat 原生 xG 专项对比
 #
 # 输出表格：
 #   output/tables/01g_myxg_vs_commercial_metrics.csv
 #   output/tables/01h_myxg_vs_commercial_players.csv
 # 输出图表（220 dpi）：
 #   output/figures/fig03b_myxg_vs_commercial_xg.png
+#   output/figures/fig03c_myxg_vs_understat_mechanism.png
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -23,7 +24,6 @@ AUTO_EXTREME_TOP_K  <- 2L
 
 US_STAR_ID_MAP <- c(
   "8260"  = "Erling Haaland",
-  "3423"  = "Kylian Mbappé",
   "2097"  = "Lionel Messi",
   "2371"  = "Cristiano Ronaldo",
   "227"   = "Robert Lewandowski",
@@ -31,7 +31,6 @@ US_STAR_ID_MAP <- c(
   "2370"  = "Karim Benzema",
   "2098"  = "Luis Suárez",
   "2099"  = "Neymar",
-  "3294"  = "Edinson Cavani",
   "5322"  = "Victor Osimhen",
   "10720" = "Darwin Núñez",
   "65"    = "Timo Werner"
@@ -53,7 +52,7 @@ shot_mae        <- mean(abs(us_cmp$my_xg - us_cmp$xG))
 shot_rmse       <- sqrt(mean((us_cmp$my_xg - us_cmp$xG)^2))
 
 metrics_tbl <- data.table(
-  model = c("自建透明 My_xG (M5, 11折LOSO-CV)", "商业 Understat 原生 xG"),
+  model = c("参考自建 My_xG (M5, 10折LOSO-CV)", "Understat 原生 xG (主口径)"),
   n_shots = nrow(us_cmp),
   total_goals = sum(us_cmp$y_goal),
   total_pred_xg = c(sum(us_cmp$my_xg), sum(us_cmp$xG)),
@@ -69,7 +68,7 @@ metrics_tbl <- data.table(
 fwrite(metrics_tbl, "output/tables/01g_myxg_vs_commercial_metrics.csv", bom = TRUE)
 
 # ------------------------------------------------------------------------------
-# 2. 球员 11 季累计层面汇总（n >= 150 脚非点球非任意球射门）
+# 2. 球员 10 季累计层面汇总（n >= 150 脚非点球非任意球射门）
 # ------------------------------------------------------------------------------
 ply_all <- us_cmp[, .(
   shots         = .N,
@@ -94,8 +93,8 @@ ply_all[, `:=`(
 ply_bg <- ply_all[shots >= MIN_CAREER_SHOTS_US][order(-commercial_xg)]
 fwrite(ply_bg, "output/tables/01h_myxg_vs_commercial_players.csv", bom = TRUE)
 
-# 校验 9 大核心球星均已准确匹配
-stopifnot(all(DEFAULT_STARS_FBREF_9 %in% ply_all$display_name))
+# 校验 8 位核心球星均已准确匹配
+stopifnot(all(DEFAULT_STARS_FBREF_8 %in% ply_all$display_name))
 
 ply_r <- cor(ply_bg$my_xg, ply_bg$commercial_xg)
 ply_mae <- mean(abs(ply_bg$my_xg - ply_bg$commercial_xg))
@@ -103,93 +102,147 @@ ply_mae <- mean(abs(ply_bg$my_xg - ply_bg$commercial_xg))
 # ------------------------------------------------------------------------------
 # 3. 绘制双联对比图 fig03b_myxg_vs_commercial_xg.png
 # ------------------------------------------------------------------------------
+ply_ligue1_ids <- ligue1_majority_ids(us_cmp, "player_id", "league_clean")
 ply_tag <- tag_focus_and_extremes(
   ply_bg, x_col = "commercial_xg", y_col = "my_xg",
-  focus_vec = unname(US_STAR_ID_MAP), name_col = "display_name",
-  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos"
+  focus_vec = DEFAULT_STARS_FBREF_8, name_col = "display_name",
+  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+  exclude_ext_vec = ply_bg[player_id %in% ply_ligue1_ids, display_name]
 )
 
 ann_txt <- sprintf(
-  paste0(
-    "逐脚射门层面 (n = %s)\n",
-    "• 相关性: r = %.4f (Spearman ρ = %.4f)\n",
-    "• 逐脚平均绝对差 MAE = %.4f\n",
-    "• 自建 My_xG (LOSO-CV): LogLoss = %.5f | AUC = %.4f\n",
-    "• 商业 Understat xG:    LogLoss = %.5f | AUC = %.4f\n",
-    "• 球员累计 (>=%d 射, n=%d): r = %.4f | MAE = %.2f 球"
-  ),
-  format(nrow(us_cmp), big.mark = ","),
-  shot_r_pearson, shot_r_spearman, shot_mae,
-  metrics_tbl$logloss[1], metrics_tbl$roc_auc[1],
-  metrics_tbl$logloss[2], metrics_tbl$roc_auc[2],
-  MIN_CAREER_SHOTS_US, nrow(ply_bg), ply_r, ply_mae
+  "逐脚相关 r = %.4f（MAE = %.4f）\n球员累计 r = %.4f（MAE = %.2f 球）",
+  shot_r_pearson, shot_mae, ply_r, ply_mae
 )
 
 p_left <- ggplot() +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#475569", linewidth = 0.65)
-p_left <- add_highlight_layers(p_left, ply_tag, x_col = "commercial_xg", y_col = "my_xg", nudge_box = 0.48) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#475569", linewidth = 0.7)
+p_left <- add_highlight_layers(p_left, ply_tag, x_col = "commercial_xg", y_col = "my_xg", nudge_box = 0.50) +
   annotate(
     "label", x = 5, y = max(ply_tag$my_xg, ply_tag$commercial_xg) * 0.99,
-    hjust = 0, vjust = 1, family = CN_FONT_FAMILY, size = 2.85,
-    fill = "#FFFFFFF2", color = "#1E293B", label.padding = grid::unit(0.4, "lines"),
+    hjust = 0, vjust = 1, family = CN_FONT_FAMILY, size = 3.9,
+    fill = "#FFFFFFF2", color = "#1E293B", label.padding = grid::unit(0.42, "lines"),
     label = ann_txt
   ) +
   labs(
-    title = sprintf("球员 11 季累计对比：商业 Understat xG vs 自建 My_xG (r = %.4f)", ply_r),
-    x = "商业 Understat 原生累计非点球 xG",
-    y = "自建透明 My_xG（M5 11折样本外累计）"
+    title = "Understat xG vs 参考 My_xG",
+    subtitle = sprintf("球员 10 季累计非点球 xG · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "Understat 原生累计 xG",
+    y = "参考自建 My_xG（10 折样本外）"
   ) +
-  theme_book() +
-  theme(legend.position = "bottom")
+  theme_book()
 
-# 右图：9 大核心球星实际非点球进球 vs 商业 Understat xG vs 自建 My_xG 分组条形对比
-bar9 <- ply_all[display_name %in% DEFAULT_STARS_FBREF_9]
-setorder(bar9, goals_np)
-bar9[, star_fac := factor(display_name, levels = display_name)]
+# 8 位核心球星实际非点球进球 vs Understat xG vs 参考 My_xG（圆形头像 + 中文简称）
+bar8 <- copy(ply_all[display_name %in% DEFAULT_STARS_FBREF_8])
+setorder(bar8, goals_np)
+bar8[, row := seq_len(.N)]
 
-m_lvls <- c("自建透明 My_xG (M5)", "商业 Understat xG", "实际非点球进球 (G_np)")
 bar_long <- rbindlist(list(
-  bar9[, .(star_fac, metric = m_lvls[1], val = my_xg)],
-  bar9[, .(star_fac, metric = m_lvls[2], val = commercial_xg)],
-  bar9[, .(star_fac, metric = m_lvls[3], val = goals_np)]
+  bar8[, .(row = row + 0.24, metric = "实际进球",      val = goals_np)],
+  bar8[, .(row = row,        metric = "Understat xG", val = commercial_xg)],
+  bar8[, .(row = row - 0.24, metric = "参考 My_xG",    val = my_xg)]
 ))
-bar_long[, metric := factor(metric, levels = m_lvls)]
+bar_long[, metric := factor(metric, levels = c("实际进球", "Understat xG", "参考 My_xG"))]
+vmax_3d <- max(bar_long$val)
 
-p_right <- ggplot(bar_long, aes(x = star_fac, y = val, fill = metric)) +
-  geom_col(position = position_dodge(width = 0.76), width = 0.68, alpha = 0.93) +
+p_right <- ggplot(bar_long, aes(x = val, y = row, fill = metric)) +
+  geom_col(orientation = "y", width = 0.22) +
   geom_text(
-    aes(label = sprintf("%.1f", val)),
-    position = position_dodge(width = 0.76), hjust = -0.14,
-    size = 2.75, color = "#1E293B", family = CN_FONT_FAMILY
+    aes(x = val + vmax_3d * 0.015, label = sprintf("%.1f", val)),
+    hjust = 0, size = 3.6, color = "#1E293B", family = CN_FONT_FAMILY
   ) +
-  coord_flip() +
   scale_fill_manual(
     name = NULL,
-    values = c(
-      "实际非点球进球 (G_np)" = "#1E293B",
-      "商业 Understat xG"      = PAL_EFF,
-      "自建透明 My_xG (M5)"    = PAL_OFF
-    ),
-    breaks = rev(m_lvls)
+    values = c("实际进球" = "#1E293B", "Understat xG" = PAL_EFF, "参考 My_xG" = PAL_OFF)
   ) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.16))) +
+  scale_x_continuous(breaks = pretty(c(0, vmax_3d), n = 5)) +
   labs(
-    title = "9 位核心球星 11 季总量对照：实际进球 vs 商业 xG vs 自建 My_xG",
-    x = NULL,
-    y = "2014/15–2024/25 五大联赛非点球非直接任意球累计（球）"
+    title = "8 位球星：两套 xG 总量对照",
+    subtitle = sprintf("实际非点球进球 vs Understat xG / My_xG · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "10 季累计（球）"
   ) +
   theme_book() +
-  theme(
-    legend.position    = "bottom",
-    panel.grid.major.y = element_blank(),
-    axis.text.y        = element_text(face = "bold", size = 9.8, color = "#0F172A")
-  )
+  star_rows(bar8$display_name, x_limits = c(0, vmax_3d * 1.18))
 
-save_cn_png_pair(
-  p_left, p_right, "output/figures/fig03b_myxg_vs_commercial_xg.png",
-  width = 15.8, height = 6.9, widths = c(1.02, 1.05),
-  main_title = "透明自建 My_xG 与商业 Understat xG 的硬碰硬检验（2014/15–2024/25 全 11 季）",
-  main_subtitle = "在完全相同的 470,044 脚五大联赛非点球非直接任意球射门上，比较样本外拟合精度与球员累计估值差异"
-)
+if (file.exists("output/figures/fig03b_myxg_vs_commercial_xg.png")) {
+  unlink("output/figures/fig03b_myxg_vs_commercial_xg.png")
+}
+save_cn_png(p_left,  "output/figures/fig03c_myxg_vs_understat_players.png")
+save_cn_png(p_right, "output/figures/fig03d_myxg_vs_understat_stars.png")
 
-cat("=== [Step 1b] 完成！已保存 fig03b_myxg_vs_commercial_xg.png 及 01g / 01h 表 ===\n")
+# ------------------------------------------------------------------------------
+# 4. 同一逐射样本的距离与原生 xG 概率分组诊断（拆成两张独立单图）
+# ------------------------------------------------------------------------------
+us_cmp[, dist_bin := cut(dist_m, breaks = c(0, 5.5, 11, 16.5, 22, 30, 120),
+                     labels = c("0–5.5m", "5.5–11m", "11–16.5m", "16.5–22m", "22–30m", ">30m"),
+                     include.lowest = TRUE)]
+db_sum <- us_cmp[, .(
+  actual_rate = mean(y_goal),
+  comm_xg     = mean(xG),
+  my_xg       = mean(my_xg)
+), by = dist_bin][order(dist_bin)]
+
+db_long <- melt(db_sum, id.vars = "dist_bin", variable.name = "series", value.name = "prob")
+db_long[, series := factor(series, levels = c("actual_rate", "comm_xg", "my_xg"),
+                           labels = c("真实进球率", "Understat xG", "参考 My_xG"))]
+
+pd_left <- ggplot(db_long, aes(x = dist_bin, y = prob, fill = series)) +
+  geom_col(position = position_dodge(width = 0.74), width = 0.66, alpha = 0.93) +
+  geom_text(aes(label = sprintf("%.1f%%", prob * 100)),
+            position = position_dodge(width = 0.74), vjust = -0.35, size = 3.5,
+            fontface = "bold", family = CN_FONT_FAMILY, color = "#1E293B") +
+  scale_fill_manual(name = NULL, values = c(
+    "真实进球率"   = "#1E293B",
+    "Understat xG" = PAL_EFF,
+    "参考 My_xG"   = PAL_OFF
+  )) +
+  scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100), expand = expansion(mult = c(0, 0.16))) +
+  labs(
+    title = "按射门距离校准对照",
+    subtitle = sprintf("真实进球率 vs Understat xG / My_xG · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "射门距离（米）", y = "平均单脚概率 / 进球率"
+  ) +
+  theme_book() + theme(panel.grid.major.x = element_blank())
+
+us_cmp[, comm_bin := cut(xG, breaks = c(0, 0.03, 0.07, 0.15, 0.30, 0.50, 1.01),
+                     labels = c("0–0.03", "0.03–0.07", "0.07–0.15", "0.15–0.30", "0.30–0.50", "0.50–1.0"),
+                     include.lowest = TRUE)]
+cb_sum <- us_cmp[, .(
+  actual_rate = mean(y_goal),
+  comm_xg     = mean(xG),
+  my_xg       = mean(my_xg)
+), by = comm_bin][order(comm_bin)]
+
+cb_long <- melt(cb_sum, id.vars = "comm_bin", variable.name = "series", value.name = "prob")
+cb_long[, series := factor(series, levels = c("actual_rate", "comm_xg", "my_xg"),
+                           labels = c("真实进球率", "Understat xG", "参考 My_xG"))]
+
+pd_right <- ggplot(cb_long, aes(x = comm_bin, y = prob, fill = series)) +
+  geom_col(position = position_dodge(width = 0.74), width = 0.66, alpha = 0.93) +
+  geom_text(aes(label = sprintf("%.1f%%", prob * 100)),
+            position = position_dodge(width = 0.74), vjust = -0.35, size = 3.5,
+            fontface = "bold", family = CN_FONT_FAMILY, color = "#1E293B") +
+  scale_fill_manual(name = NULL, values = c(
+    "真实进球率"   = "#1E293B",
+    "Understat xG" = PAL_EFF,
+    "参考 My_xG"   = PAL_OFF
+  )) +
+  scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100), expand = expansion(mult = c(0, 0.16))) +
+  labs(
+    title = "按原生 xG 区间校准对照",
+    subtitle = sprintf("真实进球率 vs Understat xG / My_xG · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "Understat 原生 xG 区间", y = "平均单脚概率 / 进球率"
+  ) +
+  theme_book() + theme(panel.grid.major.x = element_blank())
+
+if (file.exists("output/figures/fig03c_myxg_vs_understat_mechanism.png")) {
+  unlink("output/figures/fig03c_myxg_vs_understat_mechanism.png")
+}
+save_cn_png(pd_left,  "output/figures/fig03e_myxg_vs_understat_by_dist.png")
+save_cn_png(pd_right, "output/figures/fig03f_myxg_vs_understat_by_prob.png")
+
+cat("=== [Step 1b] 完成！已保存 fig03c–fig03f 及 01g / 01h 表 ===\n")

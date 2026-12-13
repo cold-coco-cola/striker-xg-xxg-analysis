@@ -3,6 +3,7 @@
 Usage:
     python scripts/download_datasets.py --tier core
     python scripts/download_datasets.py --tier statsbomb_1516
+    python scripts/download_datasets.py --tier 11footy
     python scripts/download_datasets.py --tier all --include-fbref-full-match
 """
 
@@ -10,10 +11,13 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from hashlib import sha256
 import json
+import lzma
 import os
 from pathlib import Path
 import re
+import shutil
 import threading
 import time
 from typing import Iterable
@@ -29,6 +33,19 @@ USER_AGENT = (
 WORLDFOOTBALLR_RELEASE_BASE = "https://github.com/JaseZiv/worldfootballR_data/releases"
 STATSBOMB_RAW_BASE = "https://raw.githubusercontent.com/hudl/open-data/master/data"
 SKILLCORNER_RAW_BASE = "https://raw.githubusercontent.com/SkillCorner/opendata/master/data"
+
+ELEVENFOOTY_RELEASE = (
+    "https://github.com/fm-devlab/11footy-dataset/releases/download/"
+    "11footy-2026-11-10/"
+)
+ELEVENFOOTY_ASSETS = {
+    "england.premier-league": "a74e735c01a0f6da9b871ade0031573e212ba7f8be0698b29d240921aea0485f",
+    "spain.la-liga": "37337e1195a178c6732775551eefa9ef9f875ceb7fd8fa91ac31174655501d49",
+    "italy.serie-a": "bf9179e4ecb44afeea7c434c938730cf5aa714d17286996bafb4ddbe2fcfb09a",
+    "germany.bundesliga": "0ad4307cf2e143ac47347fd3544f6b1384d7db78f4ad725828b6e4e4c7f037f0",
+    "france.ligue-1": "d468fb2366677bf48fbbb7e223d84eb7efb0608cb68a6676b641459befb0027a",
+    "players": "a0ad11b9f7bb8f845c6f62bc2cacc27639ea7a7f2f9ce861485297bc6db0d0c2",
+}
 
 WYSCOUT_FILES = {
     "eventid2name.csv": "https://ndownloader.figshare.com/files/21385245",
@@ -427,13 +444,48 @@ def download_statsbomb(data_dir: Path, include_tier_a: bool, include_tier_b: boo
     return counts
 
 
+
+def download_11footy(data_dir: Path) -> dict[str, int]:
+    dest = data_dir / "11footy"
+    dest.mkdir(parents=True, exist_ok=True)
+    counts = {"downloaded": 0, "skipped": 0, "extracted": 0, "error": 0}
+    for stem, expected in ELEVENFOOTY_ASSETS.items():
+        archive = dest / f"{stem}.db.xz"
+        db = dest / f"{stem}.db"
+        part = db.with_suffix(".db.part")
+        try:
+            status = download_file(ELEVENFOOTY_RELEASE + archive.name, archive)
+            if status == "error":
+                raise OSError(f"Download failed for {archive.name}")
+            digest = sha256()
+            with archive.open("rb") as packed:
+                for chunk in iter(lambda: packed.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected:
+                # Remove the invalid archive so the next run fetches it again.
+                archive.unlink()
+                raise ValueError(f"SHA-256 mismatch for {archive.name}")
+            if not db.is_file() or not db.stat().st_size:
+                with lzma.open(archive, "rb") as packed, part.open("wb") as out:
+                    shutil.copyfileobj(packed, out, length=1024 * 1024)
+                part.replace(db)
+                counts["extracted"] += 1
+            counts[status] += 1
+            print(f"  [verified] {archive.name} -> {db.name}")
+        except (OSError, ValueError, lzma.LZMAError) as error:
+            part.unlink(missing_ok=True)
+            print(f"  [ERROR] {stem}: {error}")
+            counts["error"] += 1
+    return counts
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Download public football analytics datasets.")
     parser.add_argument(
         "--tier",
-        choices=("core", "statsbomb_1516", "all"),
+        choices=("core", "statsbomb_1516", "11footy", "all"),
         default="core",
-        help="core = datasets 1-7 + StatsBomb Tier A; statsbomb_1516 = StatsBomb 2015/16 Big 5; all = both.",
+        help="core = datasets 1-7 + StatsBomb Tier A; statsbomb_1516 = StatsBomb 2015/16 Big 5; 11footy = pinned lineup archive; all = all three.",
     )
     parser.add_argument(
         "--include-fbref-full-match",
@@ -501,6 +553,9 @@ def main() -> int:
                 max_workers=args.workers,
             ),
         )
+
+    if args.tier in ("11footy", "all"):
+        summary["11footy"] = run_step("11footy", data_dir / "11footy", lambda: download_11footy(data_dir))
 
     print("\n=== DOWNLOAD SUMMARY ===")
     total_errors = 0

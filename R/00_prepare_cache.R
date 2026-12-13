@@ -17,8 +17,9 @@ suppressPackageStartupMessages({
   library(jsonlite)
 })
 
-source("R/helpers.R")
+source("R/helpers.R", encoding = "UTF-8")
 ensure_project_dirs()
+ensure_11footy_cache()
 
 # ---------------- 用户可调参数 ----------------
 SB_DEFAULT_CARRY_YARDS <- 5.0   # StatsBomb 补充模块默认带球距离阈值（码）

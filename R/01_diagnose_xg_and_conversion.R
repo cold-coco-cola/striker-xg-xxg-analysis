@@ -1,7 +1,7 @@
 # ==============================================================================
 # R/01_diagnose_xg_and_conversion.R
-# 第 1 步：11 季自建透明 My_xG 建模（阶梯回归选型 + 11 折留一赛季交叉验证）
-#         与传统评价指标体检（伯努利波动漏斗、PSxG 拆门将、结构盲区审计）
+# 第 1 步：10 季参考自建 My_xG 建模（阶梯回归选型 + 10 折留一赛季交叉验证）
+#         与传统评价指标体检（基于 Understat 原生 xG 的伯努利波动漏斗、PSxG 拆门将、结构盲区审计）
 #         + 补充实验 A：StatsBomb 15/16 防守人员空间坐标 (freeze_frame) 消融对比
 #
 # 输出表格：
@@ -12,12 +12,12 @@
 #   output/tables/01e_suppA_sb_freezeframe_ablation.csv
 #   output/tables/01f_xg_blindspots.csv
 # 输出图表（220 dpi）：
-#   output/figures/fig01_conversion_funnel_myxg.png
+#   output/figures/fig01_conversion_funnel_understat.png
 #   output/figures/fig02_psxg_decomposition.png
 #   output/figures/fig03_myxg_model_and_curves.png
 #   output/figures/fig_supp01_freezeframe_ablation.png
 # 输出缓存：
-#   cache/understat_shots_with_myxg.rds
+#   cache/understat_shots_with_myxg.rds (统一 2014/15–2023/24 完整 10 季)
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -36,11 +36,10 @@ ensure_project_dirs()
 MIN_SHOTS_DIAG      <- 30L   # 单赛季进入 PSxG 与伯努利诊断的最低非点球射门数
 MIN_CAREER_SHOTS_US <- 150L  # 图1 生涯累计漏斗图的最低非点球射门数 (Understat 2014–2024)
 MIN_CAREER_SHOTS_FB <- 120L  # 图2 生涯累计 PSxG 散点图的最低非点球射门数 (FBref 2018–2025)
-AUTO_EXTREME_TOP_K  <- 2L    # 每张散点图自动标注正向最突出非球星点的个数
+AUTO_EXTREME_TOP_K  <- 2L    # 正向极值每轴取前 k 名，再按白名单保留标签
 
 US_STAR_ID_MAP <- c(
   "8260"  = "Erling Haaland",
-  "3423"  = "Kylian Mbappé",
   "2097"  = "Lionel Messi",
   "2371"  = "Cristiano Ronaldo",
   "227"   = "Robert Lewandowski",
@@ -48,30 +47,26 @@ US_STAR_ID_MAP <- c(
   "2370"  = "Karim Benzema",
   "2098"  = "Luis Suárez",
   "2099"  = "Neymar",
-  "3294"  = "Edinson Cavani",
   "5322"  = "Victor Osimhen",
   "10720" = "Darwin Núñez",
   "65"    = "Timo Werner"
 )
-FB_STARS_13 <- DEFAULT_STARS_FBREF_13
-SB_STARS_11 <- DEFAULT_STARS_SB_11
+SB_STARS_9 <- DEFAULT_STARS_SB_9
 
-# 清理旧版命名图片（避免新旧图混淆）
-for (old_f in c("output/figures/fig01_conversion_funnel_understat.png",
-                "output/figures/fig03_myxg_diagnostic_pair.png")) {
-  if (file.exists(old_f)) unlink(old_f)
-}
-
-cat("=== [Step 1] 开始 11 季自建 My_xG 选型、旧指标体检与补充消融实验 ===\n")
+cat("=== [Step 1] 开始 10 季完整参考 My_xG 选型、Understat xG 体检与补充消融实验 ===\n")
 
 # ------------------------------------------------------------------------------
-# 1A. 主分析核心尺子：Understat 2014–2024 完整 11 季自建 My_xG（阶梯回归选型 + LOSO-CV）
+# 1A. 原理参考尺子：Understat 2014/15–2023/24 完整 10 季参考自建 My_xG（阶梯选型 + LOSO-CV）
 # ------------------------------------------------------------------------------
 us <- readRDS("cache/understat_shots_clean.rds")
-us_np <- copy(us[!is_pen & !is_dfk & !is_own_goal])
-us_np[, y_goal := as.integer(is_goal)]
+us_np <- copy(us[season %in% 2014:2023 & !is_pen & !is_dfk & !is_own_goal])
+us_np[, `:=`(
+  y_goal         = as.integer(is_goal),
+  int_head_dist  = as.integer(is_head) * (log1p(dist_m_cap) - log1p(9.5)),
+  int_head_angle = as.integer(is_head) * (angle_cap - 0.65)
+)]
 
-cat(sprintf("[1A] Understat 11 季非点球非任意球非乌龙样本: n = %d 脚射门 (进球 = %d)\n",
+cat(sprintf("[1A] Understat 完整 10 季 (2014–2023) 非点球非任意球非乌龙样本: n = %d 脚射门 (进球 = %d)\n",
             nrow(us_np), sum(us_np$y_goal)))
 
 cand_specs <- list(
@@ -87,51 +82,53 @@ cand_specs <- list(
   ),
   list(
     id   = "M3_Spline_NoInt",
-    desc = "自然三次样条(距离5+角度4) + 部位 + 方式",
-    fml  = y_goal ~ ns(dist_m_cap, df = 5, Boundary.knots = c(0.5, 45.0)) +
-      ns(angle_cap, df = 4, Boundary.knots = c(0.02, 2.80)) +
+    desc = "自然三次样条(距离7+角度6) + 部位 + 方式",
+    fml  = y_goal ~ ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+      ns(angle_cap, df = 6, Boundary.knots = c(0.02, 2.80)) +
       is_head + is_other_body + situation_clean
   ),
   list(
     id   = "M4a_Int_HeadDist",
-    desc = "M3 + 头球×对数距离交互 (类Tong结构)",
-    fml  = y_goal ~ ns(dist_m_cap, df = 5, Boundary.knots = c(0.5, 45.0)) +
-      ns(angle_cap, df = 4, Boundary.knots = c(0.02, 2.80)) +
-      is_head + is_other_body + situation_clean + is_head:log1p(dist_m_cap)
+    desc = "M3 + 头球×中心化对数距离交互",
+    fml  = y_goal ~ ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+      ns(angle_cap, df = 6, Boundary.knots = c(0.02, 2.80)) +
+      is_head + is_other_body + situation_clean + int_head_dist
   ),
   list(
-    id   = "M4b_Int_Extended",
-    desc = "M4a + 对数距离×张角 + 头球×张角交互",
-    fml  = y_goal ~ ns(dist_m_cap, df = 5, Boundary.knots = c(0.5, 45.0)) +
-      ns(angle_cap, df = 4, Boundary.knots = c(0.02, 2.80)) +
-      is_head + is_other_body + situation_clean +
-      is_head:log1p(dist_m_cap) + log1p(dist_m_cap):angle_cap + is_head:angle_cap
+    id   = "M4b_Int_HeadGeom",
+    desc = "M4a + 头球×中心化张角交互",
+    fml  = y_goal ~ ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+      ns(angle_cap, df = 6, Boundary.knots = c(0.02, 2.80)) +
+      is_head + is_other_body + situation_clean + int_head_dist + int_head_angle
   ),
   list(
     id   = "M5_Main_WithAction",
     desc = "M4b + 前置传接/补射/过人动作(lastAction_group) [主模型]",
-    fml  = y_goal ~ ns(dist_m_cap, df = 5, Boundary.knots = c(0.5, 45.0)) +
-      ns(angle_cap, df = 4, Boundary.knots = c(0.02, 2.80)) +
+    fml  = y_goal ~ ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+      ns(angle_cap, df = 6, Boundary.knots = c(0.02, 2.80)) +
       is_head + is_other_body + situation_clean +
-      is_head:log1p(dist_m_cap) + log1p(dist_m_cap):angle_cap + is_head:angle_cap +
+      int_head_dist + int_head_angle +
       lastAction_group
   )
 )
 
-seasons_11 <- sort(unique(us_np$season))
+seasons_10 <- sort(unique(us_np$season))
 n_specs <- length(cand_specs)
 oof_mat <- matrix(NA_real_, nrow = nrow(us_np), ncol = n_specs)
 colnames(oof_mat) <- vapply(cand_specs, `[[`, character(1), "id")
 
-cat("    正在运行 6 阶候选模型的 11 折留一赛季交叉验证 (LOSO-CV)...\n")
+us_cv_df <- us_np[, .(season, y_goal, dist_m_cap, angle_cap, is_head, is_other_body,
+                      situation_clean, int_head_dist, int_head_angle, lastAction_group)]
+
+cat("    正在运行 6 阶候选模型的 10 折留一赛季交叉验证 (LOSO-CV)...\n")
 for (k in seq_len(n_specs)) {
   fml_k <- cand_specs[[k]]$fml
   oof_k <- numeric(nrow(us_np))
-  for (s_yr in seasons_11) {
-    tr_idx <- which(us_np$season != s_yr)
-    te_idx <- which(us_np$season == s_yr)
-    fit_k <- glm(fml_k, data = us_np[tr_idx], family = binomial())
-    oof_k[te_idx] <- as.numeric(predict(fit_k, newdata = us_np[te_idx], type = "response"))
+  for (s_yr in seasons_10) {
+    tr_idx <- which(us_cv_df$season != s_yr)
+    te_idx <- which(us_cv_df$season == s_yr)
+    fit_k <- glm(fml_k, data = us_cv_df[tr_idx], family = binomial())
+    oof_k[te_idx] <- as.numeric(predict(fit_k, newdata = us_cv_df[te_idx], type = "response"))
   }
   oof_mat[, k] <- oof_k
   cat(sprintf("      [%d/%d] %s OOF LogLoss = %.5f\n",
@@ -139,7 +136,7 @@ for (k in seq_len(n_specs)) {
 }
 
 # 全样本拟合评估 AIC/BIC/LRT 与主模型系数
-full_mods <- lapply(cand_specs, function(sp) glm(sp$fml, data = us_np, family = binomial()))
+full_mods <- lapply(cand_specs, function(sp) glm(sp$fml, data = us_cv_df, family = binomial()))
 sel_rows <- vector("list", n_specs)
 for (k in seq_len(n_specs)) {
   pred_k <- oof_mat[, k]
@@ -184,18 +181,22 @@ us_np[, `:=`(
 )]
 stopifnot(sum(is.na(us_np$my_xg)) == 0L, min(us_np$my_xg) > 0, max(us_np$my_xg) < 1)
 saveRDS(us_np, "cache/understat_shots_with_myxg.rds")
-cat("    已保存 cache/understat_shots_with_myxg.rds (全量 11 季严格样本外 my_xg)\n")
+cat("    已保存 cache/understat_shots_with_myxg.rds (完整 10 季样本外 my_xg + 原生 xG)\n")
 
 # 绘制图 3：左 = 样条+交互物理响应曲线；右 = 分箱校准曲线 + 阶梯模型误差对比
 d_grid <- seq(2, 32, length.out = 180)
 ang_center <- 2 * atan(3.66 / d_grid)
 make_curve_df <- function(is_h, sit_val, act_val, lbl) {
+  d_c <- pmin(pmax(d_grid, 0.5), 45.0)
+  a_c <- pmin(pmax(ang_center, 0.02), 2.80)
   nd <- data.table(
-    dist_m_cap       = pmin(pmax(d_grid, 0.5), 45.0),
-    angle_cap        = pmin(pmax(ang_center, 0.02), 2.80),
+    dist_m_cap       = d_c,
+    angle_cap        = a_c,
     is_head          = is_h,
     is_other_body    = FALSE,
     situation_clean  = factor(sit_val, levels = levels(us_np$situation_clean)),
+    int_head_dist    = as.integer(is_h) * (log1p(d_c) - log1p(9.5)),
+    int_head_angle   = as.integer(is_h) * (a_c - 0.65),
     lastAction_group = factor(act_val, levels = levels(us_np$lastAction_group))
   )
   data.table(
@@ -215,21 +216,23 @@ curve_long <- rbind(
 )
 
 p3_left <- ggplot(curve_long, aes(x = dist_m, y = prob, color = curve_type, linetype = spec)) +
-  geom_line(linewidth = 1.05) +
+  geom_line(linewidth = 1.2) +
   scale_color_manual(values = c("脚射 (运动战·接传球)" = PAL_ON, "头球 (运动战·接传中)" = PAL_STAR)) +
   scale_linetype_manual(values = c("主模型 M5 (样条 + 物理交互)" = "solid", "基准 M2 (简单线性几何)" = "dashed")) +
   scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100)) +
   coord_cartesian(ylim = c(0, 0.85)) +
   guides(color = guide_legend(nrow = 1), linetype = guide_legend(nrow = 1)) +
   labs(
-    title = "物理距离衰减曲线：自然三次样条 + 头球×对数距离交互",
-    x = "正对球门中心距离 (米)", y = "模型预测单脚进球概率 My_xG",
+    title = "射门距离衰减曲线",
+    subtitle = sprintf("参考 My_xG（M5 vs 线性 M2） · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "正对球门距离（米）", y = "单脚进球概率 My_xG",
     color = NULL, linetype = NULL
   ) +
   theme_book() +
-  theme(legend.position = "bottom", legend.box = "vertical")
+  theme(legend.box = "vertical")
 
-# 图 3 右：20 分位校准图（附全 11 季样本外检验指标）
+# 图 3b：20 分位校准图（附 10 季样本外检验指标）
 us_np[, cal_bin := dplyr::ntile(my_xg, 20)]
 cal_df <- us_np[, .(
   n = .N,
@@ -240,50 +243,52 @@ cal_df <- us_np[, .(
 
 m5_row <- sel_tbl[model_id == "M5_Main_WithAction"]
 p3_right <- ggplot(cal_df, aes(x = mean_pred, y = obs_rate)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.65) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.7) +
   geom_errorbar(aes(ymin = pmax(0, obs_rate - 1.96 * se_obs), ymax = obs_rate + 1.96 * se_obs),
-                width = 0.008, color = "#475569", linewidth = 0.55) +
-  geom_line(color = PAL_OFF, linewidth = 0.85, alpha = 0.7) +
-  geom_point(color = PAL_OFF, size = 2.6) +
+                width = 0.008, color = "#475569", linewidth = 0.65) +
+  geom_line(color = PAL_OFF, linewidth = 1.0, alpha = 0.75) +
+  geom_point(color = PAL_OFF, size = 3.2) +
   annotate(
-    "label", x = 0.04, y = max(cal_df$obs_rate) * 0.90, hjust = 0, vjust = 1,
-    family = CN_FONT_FAMILY, size = 3.1, fill = "#FFFFFFEE", color = "#1E293B",
-    label = sprintf("11 季 LOSO-CV 样本外表现 (n=%s)\n• OOF LogLoss = %.5f\n• OOF Brier = %.5f\n• OOF AUC = %.4f\n• 总预测/总进球 = %.3f",
+    "label", x = 0.03, y = max(cal_df$obs_rate) * 0.94, hjust = 0, vjust = 1,
+    family = CN_FONT_FAMILY, size = 4.0, fill = "#FFFFFFEE", color = "#1E293B",
+    label.padding = grid::unit(0.45, "lines"),
+    label = sprintf("10 季样本外（n = %s）\nLogLoss = %.5f · AUC = %.4f\n预测总和 / 实际进球 = %.3f",
                     format(nrow(us_np), big.mark = ","),
-                    m5_row$oof_logloss, m5_row$oof_brier, m5_row$oof_auc, m5_row$oof_calib_ratio)
+                    m5_row$oof_logloss, m5_row$oof_auc, m5_row$oof_calib_ratio)
   ) +
   scale_x_continuous(labels = function(x) sprintf("%.0f%%", x * 100)) +
   scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100)) +
   labs(
-    title = "11 季严格样本外概率校准检验（20 等频分箱）",
-    x = "自建 My_xG 预测区间均值", y = "实际非点球进球率 (含 95% CI)"
+    title = "参考 My_xG 样本外校准",
+    subtitle = sprintf("20 等频分箱 · LOSO-CV · %s", PERIOD_MAIN),
+    caption = "数据来源：understat.com",
+    x = "预测概率均值 My_xG", y = "实际进球率（含 95% CI）"
   ) +
   theme_book()
 
-save_cn_png_pair(
-  p3_left, p3_right, "output/figures/fig03_myxg_model_and_curves.png",
-  width = 14.8, height = 6.6, widths = c(1.02, 1.0),
-  main_title = "零黑盒自建 My_xG（M5）：自然三次样条 + 物理交互项 + 11 季样本外严格校准",
-  main_subtitle = "训练集：Understat 五大联赛 2014/15–2024/25 非点球非直接任意球射门；按赛季留一法预测，彻底消除信息泄露"
-)
-cat("    [1A] 已保存 01c / 01d 表与 fig03\n")
+if (file.exists("output/figures/fig03_myxg_model_and_curves.png")) {
+  unlink("output/figures/fig03_myxg_model_and_curves.png")
+}
+save_cn_png(p3_left,  "output/figures/fig03a_myxg_distance_curves.png")
+save_cn_png(p3_right, "output/figures/fig03b_myxg_oof_calibration.png")
+cat("    [1A] 已保存 01c / 01d 表与 fig03a / fig03b\n")
 
 # ------------------------------------------------------------------------------
-# 1B. 11 季伯努利抽样波动检验 & 漏斗图（完全基于自建 My_xG）
+# 1B. 10 季伯努利抽样波动检验 & 漏斗图（直接采用 Understat 原生 xG 主口径）
 # ------------------------------------------------------------------------------
 us_ps <- us_np[, .(
   shots    = .N,
   goals    = sum(y_goal),
-  npxg     = sum(my_xg),
-  var_bern = sum(my_xg * (1 - my_xg))
+  npxg     = sum(xG),
+  var_bern = sum(xG * (1 - xG))
 ), by = .(player_id, player, season)][shots >= MIN_SHOTS_DIAG & var_bern > 0]
 us_ps[, z_score := (goals - npxg) / sqrt(var_bern)]
 
 us_career <- us_np[, .(
   shots    = .N,
   goals    = sum(y_goal),
-  npxg     = sum(my_xg),
-  var_bern = sum(my_xg * (1 - my_xg)),
+  npxg     = sum(xG),
+  var_bern = sum(xG * (1 - xG)),
   player   = names(sort(table(player), decreasing = TRUE))[1]
 ), by = player_id][shots >= MIN_CAREER_SHOTS_US & var_bern > 0]
 us_career[, `:=`(
@@ -296,15 +301,17 @@ us_career[, display_name := ifelse(
   US_STAR_ID_MAP[as.character(player_id)],
   ifelse(player == "Luis Suárez", "Luis Suárez (8978)", player)
 )]
+us_ligue1_ids <- ligue1_majority_ids(us_np, "player_id", "league_clean")
 us_career_tag <- tag_focus_and_extremes(
   us_career, x_col = "npxg", y_col = "g_minus_npxg",
-  focus_vec = unname(US_STAR_ID_MAP), name_col = "display_name",
-  top_k = AUTO_EXTREME_TOP_K, mode = "y_pos"
+  focus_vec = DEFAULT_STARS_FBREF_8, name_col = "display_name",
+  top_k = AUTO_EXTREME_TOP_K, mode = "y_pos",
+  exclude_ext_vec = us_career[player_id %in% us_ligue1_ids, display_name]
 )
 
 z_audit <- rbind(
   data.table(
-    scope = sprintf("单球员-单赛季 (shots >= %d, 自建My_xG)", MIN_SHOTS_DIAG),
+    scope = sprintf("单球员-单赛季 (shots >= %d, Understat 原生 xG)", MIN_SHOTS_DIAG),
     n_obs = nrow(us_ps),
     share_abs_z_gt_196 = mean(abs(us_ps$z_score) > 1.96),
     share_abs_z_gt_258 = mean(abs(us_ps$z_score) > 2.58),
@@ -312,7 +319,7 @@ z_audit <- rbind(
     sd_z   = sd(us_ps$z_score)
   ),
   data.table(
-    scope = sprintf("11 季累计生涯汇总 (shots >= %d, 自建My_xG)", MIN_CAREER_SHOTS_US),
+    scope = sprintf("10 季累计生涯汇总 (shots >= %d, Understat 原生 xG)", MIN_CAREER_SHOTS_US),
     n_obs = nrow(us_career),
     share_abs_z_gt_196 = mean(abs(us_career$z_score) > 1.96),
     share_abs_z_gt_258 = mean(abs(us_career$z_score) > 2.58),
@@ -322,7 +329,7 @@ z_audit <- rbind(
 )
 fwrite(z_audit, "output/tables/01a_bernoulli_z_audit.csv", bom = TRUE)
 
-qbar_us <- mean(us_np$my_xg, na.rm = TRUE)
+qbar_us <- mean(us_np$xG, na.rm = TRUE)
 x_grid <- seq(max(5, min(us_career_tag$npxg)), max(us_career_tag$npxg) * 1.03, length.out = 250)
 env_df <- data.table(
   npxg_grid = x_grid,
@@ -340,22 +347,20 @@ fig1 <- ggplot() +
   geom_hline(yintercept = 0, color = "#334155", linewidth = 0.5)
 fig1 <- add_highlight_layers(fig1, us_career_tag, x_col = "npxg", y_col = "g_minus_npxg", nudge_box = 0.52) +
   labs(
-    title = "随机运气的边界：2014–2024 非点球超额终结 (G - My_xG) 伯努利波动漏斗图",
-    subtitle = sprintf("全部采用自建样本外 My_xG；灰带为纯随机伯努利抽样 95%% 置信带（累计射门 >= %d，n=%d 名球员）",
-                       MIN_CAREER_SHOTS_US, nrow(us_career_tag)),
-    x = "11 赛季累计自建非点球预期进球 (My_xG)",
-    y = "累计超额终结差值 (G - My_xG)",
-    caption = "数据来源：Understat 2014–2024 完整 11 季（红点为 13 位关注球星，绿色菱形为自动标注极值）"
+    title = "超额终结的随机边界",
+    subtitle = sprintf("(G − xG) vs 累计 xG · 95%% 随机带 · %s", PERIOD_MAIN),
+    x = "10 季累计非点球 xG",
+    y = "累计超额终结  (G − xG)",
+    caption = "数据来源：understat.com"
   ) +
-  theme_book() +
-  theme(legend.position = "bottom")
-save_cn_png(fig1, "output/figures/fig01_conversion_funnel_myxg.png", width = 11.0, height = 6.6)
+  theme_book()
+save_cn_png(fig1, "output/figures/fig01_conversion_funnel_understat.png")
 cat("    [1B] 已保存 01a_bernoulli_z_audit.csv 与 fig01\n")
 
 # ------------------------------------------------------------------------------
-# 1C. PSxG 脚法 vs 门将/运气拆解诊断（FBref 2018-2025 + FotMob 欧战专题诊断）
+# 1C. PSxG 脚法 vs 门将/运气拆解诊断（FBref 2018-2024 对齐截止年 + FotMob 欧战专题诊断）
 # ------------------------------------------------------------------------------
-fb <- readRDS("cache/fbref_shots_clean.rds")[!is_pen & !is_dfk & !is.na(xG)]
+fb <- readRDS("cache/fbref_shots_clean.rds")[Season_End_Year %in% 2018:2024 & !is_pen & !is_dfk & !is.na(xG)]
 fb_ps <- fb[, .(
   shots = .N,
   goals = sum(is_goal),
@@ -372,10 +377,12 @@ fb_ps_car <- fb[, .(
   Player = names(sort(table(player_clean), decreasing = TRUE))[1]
 ), by = player_fbid][shots >= MIN_CAREER_SHOTS_FB]
 fb_ps_car[, `:=`(psxg_minus_xg = psxg - xg, g_minus_psxg = goals - psxg, g_minus_xg = goals - xg)]
+fb_ligue1_ids <- ligue1_majority_ids(fb, "player_fbid", "Comp")
 fb_ps_tag <- tag_focus_and_extremes(
   fb_ps_car, x_col = "psxg_minus_xg", y_col = "g_minus_psxg",
-  focus_vec = FB_STARS_13, name_col = "Player",
-  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos"
+  focus_vec = DEFAULT_STARS_FBREF_8, name_col = "Player",
+  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+  exclude_ext_vec = fb_ps_car[player_fbid %in% fb_ligue1_ids, Player]
 )
 
 fm_ucl <- as.data.table(readRDS("data/fotmob_match_details/42_match_details.rds"))
@@ -393,7 +400,7 @@ fm_ps[, `:=`(g_minus_xg = goals - xg, psxg_minus_xg = psxg - xg, g_minus_psxg = 
 
 psxg_tbl <- rbind(
   fb_ps[, .(
-    dataset = sprintf("FBref 五大联赛 (2018-2025, 单季>=%d射门)", MIN_SHOTS_DIAG),
+    dataset = sprintf("FBref 五大联赛 (2018-2024, 单季>=%d射门)", MIN_SHOTS_DIAG),
     n_obs = .N,
     var_g_minus_xg    = var(g_minus_xg),
     var_psxg_minus_xg = var(psxg_minus_xg),
@@ -414,36 +421,41 @@ psxg_tbl <- rbind(
 fwrite(psxg_tbl, "output/tables/01b_psxg_decomposition.csv", bom = TRUE)
 
 p2_hist_df <- rbind(
-  fb_ps[, .(component = "前锋射正脚法增值 (PSxG - xG)", value = psxg_minus_xg)],
-  fb_ps[, .(component = "门将扑救/随机运气 (G - PSxG)", value = g_minus_psxg)]
+  fb_ps[, .(component = "脚法增值  (PSxG − xG)", value = psxg_minus_xg)],
+  fb_ps[, .(component = "门将 / 运气  (G − PSxG)", value = g_minus_psxg)]
 )
 p2_left <- ggplot(p2_hist_df, aes(x = value, fill = component)) +
-  geom_histogram(bins = 45, alpha = 0.70, position = "identity") +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "#334155") +
-  scale_fill_manual(values = c("前锋射正脚法增值 (PSxG - xG)" = PAL_ON,
-                               "门将扑救/随机运气 (G - PSxG)" = PAL_EFF)) +
-  labs(title = "单季拆解分布：脚法增值 vs 门将/运气",
-       x = "单赛季差值（进球数）", y = "球员-赛季频数", fill = NULL) +
-  theme_book() +
-  theme(legend.position = "bottom")
+  geom_histogram(bins = 42, alpha = 0.72, position = "identity") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "#334155", linewidth = 0.6) +
+  scale_fill_manual(values = c("脚法增值  (PSxG − xG)" = PAL_ON,
+                               "门将 / 运气  (G − PSxG)" = PAL_EFF)) +
+  labs(
+    title = "单季终结拆解分布",
+    subtitle = "G − xG = (PSxG − xG) + (G − PSxG) · 2018–2024",
+    caption = "数据来源：fbref.com",
+    x = "单赛季差值（球）", y = "球员-赛季频数", fill = NULL
+  ) +
+  theme_book()
 
 p2_right <- ggplot() +
-  geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
-  geom_abline(intercept = 0, slope = -1, linetype = "dotted", color = "#94A3B8")
-p2_right <- add_highlight_layers(p2_right, fb_ps_tag, x_col = "psxg_minus_xg", y_col = "g_minus_psxg", nudge_box = 0.48) +
-  labs(title = sprintf("2018–2025 生涯累计对照（非点球 >= %d 射门，n=%d）", MIN_CAREER_SHOTS_FB, nrow(fb_ps_tag)),
-       x = "累计前锋射门脚法增值 (PSxG - xG)", y = "累计门将抵消/运气成分 (G - PSxG)") +
-  theme_book() +
-  theme(legend.position = "bottom")
+  geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.5) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.5) +
+  geom_abline(intercept = 0, slope = -1, linetype = "dotted", color = "#94A3B8", linewidth = 0.55)
+p2_right <- add_highlight_layers(p2_right, fb_ps_tag, x_col = "psxg_minus_xg", y_col = "g_minus_psxg", nudge_box = 0.50) +
+  labs(
+    title = "脚法增值 vs 门将/运气",
+    subtitle = "累计非点球射门 · 2018–2024",
+    caption = "数据来源：fbref.com",
+    x = "累计脚法增值  (PSxG − xG)", y = "累计门将与运气  (G − PSxG)"
+  ) +
+  theme_book()
 
-save_cn_png_pair(
-  p2_left, p2_right, "output/figures/fig02_psxg_decomposition.png",
-  width = 14.6, height = 6.5, widths = c(0.92, 1.15),
-  main_title = "传统终结评价 (G - xG) 的双面剥离：脚法控制部分 vs 门将与运气部分",
-  main_subtitle = "机制诊断（FBref 含 PSxG 专题样本）：G - xG = (PSxG0 - xG) + (G - PSxG0)；右图斜虚线表示 G - xG = 0"
-)
-cat("    [1C] 已保存 01b_psxg_decomposition.csv 与 fig02\n")
+if (file.exists("output/figures/fig02_psxg_decomposition.png")) {
+  unlink("output/figures/fig02_psxg_decomposition.png")
+}
+save_cn_png(p2_left,  "output/figures/fig02a_psxg_season_dist.png")
+save_cn_png(p2_right, "output/figures/fig02b_psxg_career_scatter.png")
+cat("    [1C] 已保存 01b_psxg_decomposition.csv 与 fig02a / fig02b\n")
 
 # ------------------------------------------------------------------------------
 # 1D. 补充实验 A：StatsBomb 15/16 防守人员坐标 (freeze_frame) 缺失代价定量消融
@@ -453,18 +465,22 @@ sb <- readRDS("cache/sb1516_shots_enriched.rds")[!is_pen & !is_dfk & !is.na(stat
 sb[, `:=`(x_m = x * (105 / 120), y_m = y * (68 / 80))]
 geom_sb <- calc_shot_geom(sb$x_m, sb$y_m, goal_x = 105, goal_y = 34, post_half_width = 3.66)
 sb[, `:=`(
-  y_goal        = as.integer(is_goal),
-  dist_m_cap    = pmin(pmax(geom_sb$dist, 0.5), 45.0),
-  angle_cap     = pmin(pmax(geom_sb$angle, 0.02), 2.80),
-  is_head       = (body_part == "Head"),
-  is_other_body = (body_part == "Other"),
-  sb_sit        = factor(
+  y_goal         = as.integer(is_goal),
+  dist_m_cap     = pmin(pmax(geom_sb$dist, 0.5), 45.0),
+  angle_cap      = pmin(pmax(geom_sb$angle, 0.02), 2.80),
+  is_head        = (body_part == "Head"),
+  is_other_body  = (body_part == "Other"),
+  sb_sit         = factor(
     ifelse(shot_type_sb == "Corner", "Corner",
            ifelse(play_pattern == "From Counter", "Counter", "Regular")),
     levels = c("Regular", "Counter", "Corner")
   ),
-  d_near_imp    = ifelse(is.na(d_nearest_def), median(d_nearest_def, na.rm = TRUE), d_nearest_def),
-  gk_dist_imp   = ifelse(is.na(gk_dist_goal),  median(gk_dist_goal, na.rm = TRUE),  gk_dist_goal)
+  d_near_imp     = ifelse(is.na(d_nearest_def), median(d_nearest_def, na.rm = TRUE), d_nearest_def),
+  gk_dist_imp    = ifelse(is.na(gk_dist_goal),  median(gk_dist_goal, na.rm = TRUE),  gk_dist_goal)
+)]
+sb[, `:=`(
+  int_head_dist  = as.integer(is_head) * (log1p(dist_m_cap) - log1p(9.5)),
+  int_head_angle = as.integer(is_head) * (angle_cap - 0.65)
 )]
 
 set.seed(2026)
@@ -473,10 +489,10 @@ sb_fmap <- data.table(match_id = sb_mids, fold = sample(rep(1:5, length.out = le
 sb <- merge(sb, sb_fmap, by = "match_id")
 
 fml_sb_nodef <- y_goal ~
-  ns(dist_m_cap, df = 5, Boundary.knots = c(0.5, 45.0)) +
-  ns(angle_cap,  df = 4, Boundary.knots = c(0.02, 2.80)) +
+  ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+  ns(angle_cap,  df = 6, Boundary.knots = c(0.02, 2.80)) +
   is_head + is_other_body + sb_sit +
-  is_head:log1p(dist_m_cap) + log1p(dist_m_cap):angle_cap +
+  int_head_dist + int_head_angle +
   prev_pass_cross + prev_pass_through + is_rebound_5s + had_dribble_before
 
 fml_sb_full <- update(
@@ -523,64 +539,67 @@ ablation_tbl <- data.table(
 )
 fwrite(ablation_tbl, "output/tables/01e_suppA_sb_freezeframe_ablation.csv", bom = TRUE)
 
-# 绘制补充图 1：左 = 防守空间坐标项的 OR；右 = 球员级累计 xG 散点对照 (含11球星+极值)
+# 绘制补充图 1：左 = 防守空间坐标项的 OR；右 = 球员级累计 xG 散点对照 (9 位关注球星与知名极值)
 fl_coef <- as.data.table(summary(mod_sb_fl_full)$coefficients, keep.rownames = "term")
 setnames(fl_coef, c("term", "estimate", "std_error", "z_value", "p_value"))
 fl_coef[, `:=`(or = exp(estimate), lo = exp(estimate - 1.96 * std_error), hi = exp(estimate + 1.96 * std_error))]
 
 ff_labels <- c(
-  "first_timeTRUE"     = "一脚不停球直接抢射 (first_time)",
-  "under_pressureTRUE" = "受防守贴身逼抢 (under_pressure)",
-  "n_def_in_cone"      = "射门扇面封堵防守人数 (+1 人)",
-  "n_def_2y"           = "起脚 2 码内紧逼人数 (+1 人)",
-  "log1p(d_near_imp)"  = "最近防守人距离 ln(1 + d)",
-  "gk_dist_imp"        = "对方门将离门线距离 (每 +1 码)"
+  "first_timeTRUE"     = "一脚直接抢射",
+  "under_pressureTRUE" = "受防守压迫",
+  "n_def_in_cone"      = "射门扇面封堵人数 (+1)",
+  "n_def_2y"           = "2 码内紧逼人数 (+1)",
+  "log1p(d_near_imp)"  = "最近防守人距离 ln(1+d)",
+  "gk_dist_imp"        = "门将离门线距离 (+1 码)"
 )
 ff_df <- fl_coef[term %in% names(ff_labels)]
 ff_df[, term_cn := factor(unname(ff_labels[term]), levels = rev(unname(ff_labels)))]
-ff_df[, dir := ifelse(or >= 1, "提升进球优势比 (OR > 1)", "降低进球优势比 (OR < 1)")]
+ff_df[, dir := ifelse(or >= 1, "提升进球概率 (OR > 1)", "降低进球概率 (OR < 1)")]
 
 ps1_left <- ggplot(ff_df, aes(x = or, y = term_cn, color = dir)) +
-  geom_vline(xintercept = 1, linetype = "dashed", color = "#475569", linewidth = 0.55) +
-  geom_errorbar(aes(xmin = lo, xmax = hi), orientation = "y", width = 0.25, linewidth = 0.85) +
-  geom_point(size = 3.1) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#475569", linewidth = 0.6) +
+  geom_errorbar(aes(xmin = lo, xmax = hi), orientation = "y", width = 0.25, linewidth = 1.0) +
+  geom_point(size = 3.8) +
   scale_x_log10() +
-  scale_color_manual(values = c("提升进球优势比 (OR > 1)" = PAL_OFF, "降低进球优势比 (OR < 1)" = PAL_STAR)) +
+  scale_color_manual(values = c("提升进球概率 (OR > 1)" = PAL_OFF, "降低进球概率 (OR < 1)" = PAL_STAR)) +
   labs(
-    title = "被主数据缺口“看不见”的防守人员空间效应 (OR)",
-    x = "控制几何样条后优势比 exp(β) 与 95% CI（对数刻度）", y = NULL, color = NULL
+    title = "防守空间特征的进球效应",
+    subtitle = "优势比 exp(β) 与 95% CI · 2015/16",
+    caption = SOURCE_SB,
+    x = "优势比 exp(β)（对数刻度）", y = NULL, color = NULL
   ) +
   theme_book() +
-  theme(legend.position = "bottom", panel.grid.major.y = element_blank())
+  theme(panel.grid.major.y = element_blank())
 
 sb_ply_ab <- sb[, .(
   shots     = .N,
   xg_nodef  = sum(oof_sb_nodef),
   xg_full   = sum(oof_sb_full)
 ), by = .(player_id, player_name)][shots >= 25L]
+sb_ligue1_ids <- ligue1_majority_ids(sb, "player_id", "league")
 sb_ply_ab_tag <- tag_focus_and_extremes(
   sb_ply_ab, x_col = "xg_nodef", y_col = "xg_full",
-  focus_vec = names(SB_STARS_11), name_col = "player_name", label_map = SB_STARS_11,
-  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos"
+  focus_vec = names(SB_STARS_9), name_col = "player_name", label_map = SB_STARS_9,
+  top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+  exclude_ext_vec = sb_ply_ab[player_id %in% sb_ligue1_ids, player_name]
 )
 ps1_right <- ggplot() +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#475569", linewidth = 0.6)
-ps1_right <- add_highlight_layers(ps1_right, sb_ply_ab_tag, x_col = "xg_nodef", y_col = "xg_full", nudge_box = 0.45) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#475569", linewidth = 0.65)
+ps1_right <- add_highlight_layers(ps1_right, sb_ply_ab_tag, x_col = "xg_nodef", y_col = "xg_full", nudge_box = 0.48) +
   labs(
-    title = sprintf("球员累计对照：无防守帧版 vs 满配防守帧版 (r = %.4f)",
-                    cor(sb_ply_ab$xg_nodef, sb_ply_ab$xg_full)),
-    x = "无防守坐标版累计 My_xG（模拟主模型信息）", y = "满配 freeze_frame 版累计 My_xG"
+    title = "防守空间信息对累计 xG 的影响",
+    subtitle = sprintf("无防守帧 vs 满配防守帧 · r = %.4f · 2015/16", cor(sb_ply_ab$xg_nodef, sb_ply_ab$xg_full)),
+    caption = SOURCE_SB,
+    x = "无防守坐标版累计 My_xG", y = "满配防守帧版累计 My_xG"
   ) +
-  theme_book() +
-  theme(legend.position = "bottom")
+  theme_book()
 
-save_cn_png_pair(
-  ps1_left, ps1_right, "output/figures/fig_supp01_freezeframe_ablation.png",
-  width = 15.0, height = 6.5, widths = c(1.0, 1.05),
-  main_title = "补充实验 A：Quantifying What We Miss — 缺失“射门瞬间人员空间坐标”的定量消融",
-  main_subtitle = sprintf("StatsBomb 15/16 四大联赛 5 折匹配交叉验证 (n=%d)；右图检验缺失防守密度是否会剧烈改变球员累计排序", nrow(sb))
-)
-cat("    [1D] 已保存 01e_suppA_sb_freezeframe_ablation.csv 与 fig_supp01\n")
+if (file.exists("output/figures/fig_supp01_freezeframe_ablation.png")) {
+  unlink("output/figures/fig_supp01_freezeframe_ablation.png")
+}
+save_cn_png(ps1_left,  "output/figures/fig_supp01a_freezeframe_odds_ratio.png")
+save_cn_png(ps1_right, "output/figures/fig_supp01b_freezeframe_player_xg.png")
+cat("    [1D] 已保存 01e_suppA_sb_freezeframe_ablation.csv 与 fig_supp01a / fig_supp01b\n")
 
 # ------------------------------------------------------------------------------
 # 1E. xG 结构盲区审计表（连击概率补集修正 & 11季造点球漏记核查）
@@ -593,15 +612,15 @@ poss_audit <- sb_all[, .(
 ), by = .(match_id, team_id, possession)]
 multi_poss <- poss_audit[n_shots >= 2L]
 
-p11 <- readRDS("cache/unified_11yr_panel.rds")
-us_map <- readRDS("cache/us_fbref_player_map.rds")
+p11 <- readRDS("cache/unified_11yr_panel.rds")[Season_End_Year %in% 2015:2024]
+us_map <- readRDS("cache/us_fbref_player_map.rds")[Season_End_Year %in% 2015:2024]
 us_fb <- merge(
-  us_np[, .(player_id, Squad_clean, Season_End_Year, Comp, my_xg)],
+  us_np[Season_End_Year %in% 2015:2024, .(player_id, Squad_clean, Season_End_Year, Comp, xG)],
   us_map,
   by = c("player_id", "Squad_clean", "Season_End_Year", "Comp")
 )
-us_by_fb <- us_fb[, .(tot_my_xg = sum(my_xg)), by = .(player_fbid, Squad_clean, Season_End_Year, Comp)]
-pk_11 <- merge(p11[!is.na(PKwon)], us_by_fb, by = c("player_fbid", "Squad_clean", "Season_End_Year", "Comp"))
+us_by_fb <- us_fb[, .(tot_us_xg = sum(xG, na.rm = TRUE)), by = .(player_fbid, Squad_clean, Season_End_Year, Comp)]
+pk_10 <- merge(p11[!is.na(PKwon)], us_by_fb, by = c("player_fbid", "Squad_clean", "Season_End_Year", "Comp"))
 
 blind_tbl <- rbind(
   data.table(
@@ -619,18 +638,18 @@ blind_tbl <- rbind(
     diff_or_ratio = max(multi_poss$xg_naive_sum)
   ),
   data.table(
-    audit_item    = "Understat 11 季自建 My_xG 中：无球型 vs 有球型占比",
+    audit_item    = "Understat 10 季原生 xG 中：无球型 vs 有球型占比",
     n_obs         = nrow(us_np),
-    metric_a      = sum(us_np[shot_mode_us == "offball", my_xg]),
-    metric_b      = sum(us_np[shot_mode_us == "onball", my_xg]),
-    diff_or_ratio = sum(us_np[shot_mode_us == "offball", my_xg]) / sum(us_np$my_xg)
+    metric_a      = sum(us_np[shot_mode_us == "offball", xG], na.rm = TRUE),
+    metric_b      = sum(us_np[shot_mode_us == "onball", xG], na.rm = TRUE),
+    diff_or_ratio = sum(us_np[shot_mode_us == "offball", xG], na.rm = TRUE) / sum(us_np$xG, na.rm = TRUE)
   ),
   data.table(
-    audit_item    = "2015–2025 11 季统一面板造点折算(0.76*PKwon) 占自建 My_xG 总和比例",
-    n_obs         = nrow(pk_11),
-    metric_a      = sum(pk_11$PKwon) * 0.76,
-    metric_b      = sum(pk_11$tot_my_xg),
-    diff_or_ratio = (sum(pk_11$PKwon) * 0.76) / sum(pk_11$tot_my_xg)
+    audit_item    = "2015–2024 完整 10 季面板造点折算(0.76*PKwon) 占 Understat xG 总和比例",
+    n_obs         = nrow(pk_10),
+    metric_a      = sum(pk_10$PKwon) * 0.76,
+    metric_b      = sum(pk_10$tot_us_xg),
+    diff_or_ratio = (sum(pk_10$PKwon) * 0.76) / sum(pk_10$tot_us_xg)
   )
 )
 fwrite(blind_tbl, "output/tables/01f_xg_blindspots.csv", bom = TRUE)

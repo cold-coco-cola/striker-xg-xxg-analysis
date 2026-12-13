@@ -1,14 +1,15 @@
 # ==============================================================================
 # R/04_validation_and_reliability.R
-# 第 4 步：核心结构检验 —— 宏/微观精确方差贡献拆解 & 防“资源倾斜”全局相关性审计
-#
-# 说明：按研究聚焦调整，已精简移除跨季信度、转会自然实验与下赛季预测模块。
+# 第 4 步：比赛级 PPML 汇总面板与微观精确方差贡献拆解、防“资源倾斜”全局审计，
+#         以及主面板跨季重复性与转会环境泄漏检验。
 # 输出表格：output/tables/04_validation_summary.csv
+# 输出图表：output/figures/fig10_variance_decomposition.png
 # ==============================================================================
 
 suppressPackageStartupMessages({
   library(data.table)
   library(dplyr)
+  library(ggplot2)
 })
 
 source("R/helpers.R")
@@ -17,9 +18,9 @@ ensure_project_dirs()
 # ---------------- 用户可调参数 ----------------
 MIN_MINUTES_VAL <- 900  # 宏观质检最低出场分钟门槛
 
-cat("=== [Step 4] 开始精确方差贡献拆解与防资源倾斜全局审计 ===\n")
+cat("=== [Step 4] 开始方差贡献拆解、防资源倾斜审计与跨季转会检验 ===\n")
 
-macro_dt <- readRDS("cache/unified_11yr_decomp_panel.rds")[Min_Playing >= MIN_MINUTES_VAL]
+macro_dt <- readRDS("cache/unified_10yr_decomp_panel.rds")[Min_Playing >= MIN_MINUTES_VAL]
 micro_dt <- readRDS("cache/sb1516_micro_decomp.rds")
 
 # ------------------------------------------------------------------------------
@@ -46,7 +47,7 @@ var_macro <- calc_var_contrib(
   macro_dt, "net_goal_contrib_90",
   c("off_total_90", "on_total_90", "eff_total_90"),
   c("I. 无球产量 (xG_off - xxG_off)/90", "II. 有球产量 (xG_on - xxG_on)/90", "III. 射门效率 (G - xG)/90"),
-  "4A_精确方差贡献_主分析11季My_xG"
+  "4A_精确方差贡献_主分析10季PPML_Understat_xG"
 )
 
 var_micro <- calc_var_contrib(
@@ -99,6 +100,113 @@ conc_micro <- audit_usage_conc(
   "4B_防资源倾斜_微观同场在场回合队友对比"
 )
 
-out_tbl <- rbindlist(list(var_macro, var_micro, conc_macro_att, conc_macro_all, conc_micro))
+# ------------------------------------------------------------------------------
+# 4C. 连续赛季重复性与跨俱乐部转会环境泄漏检验
+# ------------------------------------------------------------------------------
+team_ppm <- as.data.table(readRDS("data/fbref_big5_season/big5_team_playing_time.rds"))[
+  Team_or_Opponent == "team" & Season_End_Year %in% 2015:2024,
+  .(Season_End_Year, Squad_clean = normalize_squad(Squad), team_PPM = PPM_Team.Success)
+]
+stopifnot(anyDuplicated(team_ppm, by = c("Season_End_Year", "Squad_clean")) == 0L)
+macro_dt[team_ppm, on = .(Season_End_Year, Squad_clean), team_PPM := i.team_PPM]
+stopifnot(nrow(macro_dt) == 9625L, !anyNA(macro_dt$team_PPM))
+
+# 按球员和赛季排序，同季保留面板原始行序，用原始行号读取两季指标。
+pairs <- macro_dt[, .(row = .I, player_fbid, Season_End_Year, Squad_clean, Mins_90, Min_Playing)]
+setorder(pairs, player_fbid, Season_End_Year, row)
+pairs[, c("prev", "prev_yr", "prev_squad", "prev_m90", "prev_min") :=
+        shift(.SD), by = player_fbid,
+      .SDcols = c("row", "Season_End_Year", "Squad_clean", "Mins_90", "Min_Playing")]
+pairs <- pairs[Season_End_Year - prev_yr == 1L & Min_Playing >= MIN_MINUTES_VAL & prev_min >= MIN_MINUTES_VAL]
+pairs[, w := 2 * Mins_90 * prev_m90 / (Mins_90 + prev_m90)]
+transfers <- pairs[Squad_clean != prev_squad]
+stopifnot(nrow(pairs) == 5350L, nrow(transfers) == 1238L)
+
+weighted_pearson <- function(x, y, w) {
+  xc <- x - weighted.mean(x, w)
+  yc <- y - weighted.mean(y, w)
+  sum(w * xc * yc) / sqrt(sum(w * xc^2) * sum(w * yc^2))
+}
+
+repeatability_cols <- c(
+  "G_np_shot_90", "xG_total_90", "eff_total_90", "off_total_90", "on_total_90",
+  "vol_total_90", "net_goal_contrib_90"
+)
+pair_scopes <- list(All_Consec = pairs, Club_Transfers = transfers)
+repeatability <- rbindlist(lapply(names(pair_scopes), function(scope) {
+  p <- pair_scopes[[scope]]
+  rbindlist(lapply(repeatability_cols, function(metric) {
+    current <- macro_dt[[metric]][p$row]
+    previous <- macro_dt[[metric]][p$prev]
+    data.table(
+      section = paste0("4C_跨季重复性_", scope),
+      item = metric,
+      n = nrow(p),
+      stat_a = weighted_pearson(current, previous, p$w),
+      stat_b = cor(current, previous, method = "spearman"),
+      p_value = NA_real_
+    )
+  }))
+}))
+
+transfer_leakage <- rbindlist(lapply(c("xG_total_90", "vol_total_90", "off_total_90"), function(metric) {
+  delta_y <- macro_dt[[metric]][transfers$row] - macro_dt[[metric]][transfers$prev]
+  rbindlist(lapply(c("team_PPM", "team_Poss"), function(predictor) {
+    delta_x <- macro_dt[[predictor]][transfers$row] - macro_dt[[predictor]][transfers$prev]
+    coefs <- summary(lm(delta_y ~ delta_x, weights = transfers$w))$coefficients
+    data.table(
+      section = "4C_转会环境泄漏_Club_Transfers",
+      item = paste0(metric, " ~ delta_", predictor),
+      n = nrow(transfers),
+      stat_a = coefs[2L, 1L],
+      stat_b = coefs[2L, 2L],
+      p_value = coefs[2L, 4L]
+    )
+  }))
+}))
+
+out_tbl <- rbindlist(list(
+  var_macro, var_micro, conc_macro_att, conc_macro_all, conc_micro, repeatability, transfer_leakage
+))
 fwrite(out_tbl, "output/tables/04_validation_summary.csv", bom = TRUE)
-cat("=== [Step 4] 完成！已输出 04_validation_summary.csv ===\n")
+
+# ------------------------------------------------------------------------------
+# 4D. 绘制主分析与微观补充精确方差贡献分解对照图 (fig10)
+# ------------------------------------------------------------------------------
+vc <- copy(out_tbl[grepl("^4A_精确方差贡献", section)])
+vc[, layer := ifelse(grepl("主分析|宏观", section), "比赛级 · 十赛季", "回合级 · 2015/16")]
+vc[, comp := ifelse(grepl("^I\\.", item), "无球创造",
+                    ifelse(grepl("^II\\.", item), "有球自创", "射门把握效率"))]
+vc[, comp := factor(comp, levels = c("无球创造", "有球自创", "射门把握效率"))]
+
+p_variance <- ggplot(vc, aes(x = comp, y = stat_a, fill = layer)) +
+  geom_col(position = position_dodge(width = 0.65), width = 0.56, alpha = 0.92) +
+  geom_text(
+    aes(label = sprintf("%.1f%%", stat_a * 100)),
+    position = position_dodge(width = 0.65), vjust = -0.35, size = 4.6,
+    fontface = "bold", family = CN_FONT_FAMILY
+  ) +
+  scale_fill_manual(values = c(
+    "比赛级 · 十赛季" = "#2B6CB0",
+    "回合级 · 2015/16" = "#1B9E77"
+  )) +
+  scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100), limits = c(0, max(vc$stat_a) * 1.18)) +
+  labs(
+    title = "净进球差距的来源",
+    subtitle = "Cov(Xk, Y) / Var(Y)",
+    caption = paste(SOURCE_MAIN, "· statsbomb.com"),
+    x = NULL, y = "方差贡献占比", fill = NULL
+  ) +
+  theme_book() +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+
+for (old_f in c(
+  "output/figures/fig10_variance_and_skillcorner_pair.png",
+  "output/figures/fig10a_variance_decomposition.png",
+  "output/figures/fig10b_skillcorner_offball_runs.png"
+)) {
+  if (file.exists(old_f)) unlink(old_f)
+}
+save_cn_png(p_variance, "output/figures/fig10_variance_decomposition.png")
+
+cat("=== [Step 4] 完成！已输出 04_validation_summary.csv 与 fig10_variance_decomposition.png ===\n")

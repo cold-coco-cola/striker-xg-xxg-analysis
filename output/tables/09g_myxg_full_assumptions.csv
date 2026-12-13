@@ -1,0 +1,108 @@
+﻿model_scope,check_block,metric_name,metric_value,note
+My_xG_M2_Linear,Pregibon_Link_Test,gamma1,0.884962535055389,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,gamma1,1.01786216537125,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,gamma1,0.969002349015049,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,gamma2,-0.0353154136748368,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,gamma2,0.00552946466727044,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,gamma2,0.0103478977220286,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,gamma2_se,0.00320864286880931,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,gamma2_se,0.00324587592411351,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,gamma2_se,0.00283483500739948,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,gamma2_p,3.56181727912805e-28,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,gamma2_p,0.0884679117850828,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,gamma2_p,0.000261970355990104,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,cal_slope,0.999107304151443,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,cal_slope,0.998442204686383,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,cal_slope,0.936368418572864,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,logloss,0.273990930124408,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,logloss,0.268092416992507,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,logloss,0.252259263041038,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,brier,0.078065210310968,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,brier,0.0765479225668887,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,brier,0.0714588348094869,Native Understat xG (10yr)
+My_xG_M2_Linear,Pregibon_Link_Test,auc,0.781443031619686,Strict 10-fold LOSO-CV OOF
+My_xG_M5_Main,Pregibon_Link_Test,auc,0.793648523619626,Strict 10-fold LOSO-CV OOF
+Understat_xG_Main,Pregibon_Link_Test,auc,0.817593041990933,Native Understat xG (10yr)
+Understat_xG_Main,Hosmer_Lemeshow,hl_chi2_df8,357.087613071139,""
+Understat_xG_Main,Hosmer_Lemeshow,hl_p_value,2.77850155335932e-72,""
+Understat_xG_Main,Hosmer_Lemeshow,ece_10decile,0.00688427398239951,""
+Understat_xG_Main,Hosmer_Lemeshow,mce_10decile,0.0367840191398742,""
+Understat_xG_Main,Hosmer_Lemeshow,sum_ratio,1.04875899580495,""
+My_xG_M5_Logit,Link_LOSO_CV,oof_logloss,0.268092416992507,""
+My_xG_M5_Logit,Link_LOSO_CV,oof_brier,0.0765479225668887,""
+My_xG_M5_Logit,Link_LOSO_CV,oof_auc,0.793648523619626,""
+My_xG_M5_Logit,Link_LOSO_CV,sum_ratio,1.00028644525906,""
+My_xG_M5_Logit,Link_LOSO_CV,ece_10decile,0.00177895056122875,""
+My_xG_M5_Logit,Link_LOSO_CV,mce_10decile,0.003435811719111,""
+My_xG_M5_Probit,Link_LOSO_CV,oof_logloss,0.268273134868012,""
+My_xG_M5_Probit,Link_LOSO_CV,oof_brier,0.0765822378327006,""
+My_xG_M5_Probit,Link_LOSO_CV,oof_auc,0.793561714736142,""
+My_xG_M5_Probit,Link_LOSO_CV,sum_ratio,1.00048749535437,""
+My_xG_M5_Probit,Link_LOSO_CV,ece_10decile,0.00293168412054757,""
+My_xG_M5_Probit,Link_LOSO_CV,mce_10decile,0.005854617022372,""
+My_xG_M5_Cloglog,Link_LOSO_CV,oof_logloss,0.268157076917142,""
+My_xG_M5_Cloglog,Link_LOSO_CV,oof_brier,0.0765718003778179,""
+My_xG_M5_Cloglog,Link_LOSO_CV,oof_auc,0.793550870687523,""
+My_xG_M5_Cloglog,Link_LOSO_CV,sum_ratio,0.999299153461106,""
+My_xG_M5_Cloglog,Link_LOSO_CV,ece_10decile,0.002106454117782,""
+My_xG_M5_Cloglog,Link_LOSO_CV,mce_10decile,0.00462860556480238,""
+My_xG_M5_Main,Gelman_Hill_PredProb,share_within_2se,0.85,""
+My_xG_M5_Main,Gelman_Hill_PredProb,max_abs_bin_z,4.80311778708464,""
+My_xG_M5_Main,Gelman_Hill_PredProb,max_abs_bin_resid,0.0143596930209747,""
+My_xG_M2_Linear,Gelman_Hill_PredProb,share_within_2se,0.425,""
+My_xG_M2_Linear,Gelman_Hill_PredProb,max_abs_bin_z,11.6692781553296,""
+My_xG_M2_Linear,Gelman_Hill_PredProb,max_abs_bin_resid,0.0463140047799789,""
+My_xG_M5_Main,Gelman_Hill_Dist_le35m,share_within_2se,0.8,""
+My_xG_M5_Main,Gelman_Hill_Dist_le35m,max_abs_bin_z,4.59822547694512,""
+My_xG_M5_Main,Gelman_Hill_Dist_le35m,max_abs_bin_resid,0.0179723876928965,""
+My_xG_M2_Linear,Gelman_Hill_Dist_le35m,share_within_2se,0.575,""
+My_xG_M2_Linear,Gelman_Hill_Dist_le35m,max_abs_bin_z,5.45267285537355,""
+My_xG_M2_Linear,Gelman_Hill_Dist_le35m,max_abs_bin_resid,0.0233040295037024,""
+My_xG_M5_Main,Gelman_Hill_Angle,share_within_2se,0.8,""
+My_xG_M5_Main,Gelman_Hill_Angle,max_abs_bin_z,3.6834381175822,""
+My_xG_M5_Main,Gelman_Hill_Angle,max_abs_bin_resid,0.015877074941368,""
+My_xG_M2_Linear,Gelman_Hill_Angle,share_within_2se,0.375,""
+My_xG_M2_Linear,Gelman_Hill_Angle,max_abs_bin_z,6.39977269537181,""
+My_xG_M2_Linear,Gelman_Hill_Angle,max_abs_bin_resid,0.0278563080983107,""
+My_xG_M5_Main,Hosmer_Lemeshow,hl_chi2_df8,40.2990405225796,""
+My_xG_M5_Main,Hosmer_Lemeshow,hl_p_value,2.81785782570319e-06,""
+My_xG_M5_Main,Hosmer_Lemeshow,ece_10decile,0.00177895056122875,""
+My_xG_M5_Main,Hosmer_Lemeshow,mce_10decile,0.003435811719111,""
+My_xG_M5_Main,Cluster_SE_Match,median_se_ratio,1.01044234482068,""
+My_xG_M5_Main,Cluster_SE_Match,max_se_ratio,1.18055192985562,""
+My_xG_M5_Main,Cluster_SE_Player,median_se_ratio,1.03718653146195,""
+My_xG_M5_Main,Cluster_SE_Player,max_se_ratio,1.20754677245673,""
+My_xG_M5_Main,Cluster_SE_Counts,n_sig_naive_005,23,""
+My_xG_M5_Main,Cluster_SE_Counts,n_sig_match_005,22,""
+My_xG_M5_Main,Cluster_SE_Counts,n_sig_player_005,23,""
+My_xG_M5_Main,Multicollinearity,max_col_vif,132.215519040709,""
+My_xG_M5_Main,Multicollinearity,max_gvif_adj,3.7552781840235,int_head_angle
+My_xG_M5_Main,Separation,max_abs_beta,5.30373905137324,""
+My_xG_M5_Main,Separation,max_naive_se,0.356038828806526,""
+My_xG_M5_Main,Separation,n_p_lt_1e4,0,""
+My_xG_M5_Main,Separation,n_p_gt_0999,0,""
+My_xG_M5_Main,Dispersion,shot_pearson_chi2_over_df,1.01802791629389,""
+My_xG_M5_Main,Dispersion,shot_deviance_over_df,0.535971427733204,""
+My_xG_M5_Main,Dispersion,player_50shots_chi2_over_n,1.28174094925695,n_players=2303
+My_xG_M5_Main,Leverage_Influence,mean_hat,6.77013297475478e-05,""
+My_xG_M5_Main,Leverage_Influence,max_hat,0.00808034034861994,""
+My_xG_M5_Main,Leverage_Influence,n_hat_gt_3p_over_n,19917,""
+My_xG_M5_Main,Leverage_Influence,max_cooks_d,0.000954981027075455,""
+My_xG_M5_Main,Leverage_Influence,n_cooks_gt_1,0,""
+My_xG_M5_Main,Leverage_Influence,max_abs_dev_resid,3.51295592430544,""
+SuppA_SB_NoDefCoords,SuppA_Pregibon,gamma2,0.0047369943384198,""
+SuppA_SB_NoDefCoords,SuppA_Pregibon,gamma2_p,0.670332533144899,""
+SuppA_SB_NoDefCoords,SuppA_Calib,ece_10decile,0.00235145397303097,""
+SuppA_SB_NoDefCoords,SuppA_Calib,mce_10decile,0.00710024751953253,""
+SuppA_SB_NoDefCoords,SuppA_Cluster_SE,max_match_se_ratio,1.02389988093941,""
+SuppA_SB_NoDefCoords,SuppA_Collinear,max_gvif_adj,4.35341684742156,""
+SuppA_SB_NoDefCoords,SuppA_Dispersion,pearson_chi2_over_df,1.00923610467879,""
+SuppA_SB_NoDefCoords,SuppA_Influence,max_cooks_d,0.0252041612560656,""
+SuppA_SB_Full_FreezeFrame,SuppA_Pregibon,gamma2,0.0191940607702704,""
+SuppA_SB_Full_FreezeFrame,SuppA_Pregibon,gamma2_p,0.049135578021035,""
+SuppA_SB_Full_FreezeFrame,SuppA_Calib,ece_10decile,0.00278981884337686,""
+SuppA_SB_Full_FreezeFrame,SuppA_Calib,mce_10decile,0.0043769945809625,""
+SuppA_SB_Full_FreezeFrame,SuppA_Cluster_SE,max_match_se_ratio,1.06794816484618,""
+SuppA_SB_Full_FreezeFrame,SuppA_Collinear,max_gvif_adj,4.30174781587375,""
+SuppA_SB_Full_FreezeFrame,SuppA_Dispersion,pearson_chi2_over_df,1.07850666620877,""
+SuppA_SB_Full_FreezeFrame,SuppA_Influence,max_cooks_d,0.0206394249800215,""

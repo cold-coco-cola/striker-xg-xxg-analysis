@@ -1,22 +1,28 @@
 # ==============================================================================
 # R/06_player_case_comparison.R
-# 第 6 步：11 季完全统一主分析成套图集 (fig04–fig09) + 补充模块 B 微观附图 + 原始核对表
+# 第 6 步：10 季完整统一主分析成套图集 (fig04–fig09) + 补充模块 B 微观附图 + 原始核对表
 #
-# 主分析图集（全流程自建 My_xG，2014/15–2024/25 完整 11 季）：
-#   fig04_main11yr_volume_vs_efficiency.png   (产量 vs 效率)
-#   fig05_main11yr_offball_vs_onball.png      (无球 vs 有球)
-#   fig06_main11yr_qty_vs_quality.png         (数量超额 vs 位置质量超额)
-#   fig07_main11yr_usage_concentration.png    (防资源倾斜：个人 vs 其余锋线队友)
-#   fig08_main11yr_stars_decomp_bar.png       (9 核心球星三分解 + 原始数值与队友对照)
-#   fig09_main11yr_stars_trajectory.png       (9 核心球星 11 季年度生涯轨迹 3×3 分面图)
+# 主分析图集（Understat 原生 xG + 比赛级 PPML 基准，2014/15–2023/24 完整 10 季）：
+#   fig04_main10yr_volume_vs_efficiency.png   (产量 vs 效率)
+#   fig05_main10yr_offball_vs_onball.png      (无球 vs 有球)
+#   fig06_main10yr_qty_vs_quality.png         (数量超额 vs 位置质量超额)
+#   fig07_main10yr_usage_concentration.png    (防资源倾斜：个人 vs 其余锋线队友)
+#   fig08_main10yr_stars_decomp_bar.png       (8 核心球星三分解 + 原始数值与队友对照)
+#   fig08b_main10yr_stars_offball_bar.png     (8 核心球星无球创造)
+#   fig08c_main10yr_stars_onball_bar.png      (8 核心球星有球自创)
+#   fig08d_main10yr_stars_finishing_bar.png   (8 核心球星射门把握效率)
+#   fig08e_main10yr_messi_ronaldo_zscores.png (梅西与 C 罗的锋线同侪标准分)
+#   fig08f–08i_main10yr_dist_*.png            (梅西与 C 罗在 266 名长期前场主力中的分布定位)
+#   fig09_main10yr_stars_trajectory.png       (8 核心球星 10 季年度生涯轨迹 2×4 分面图)
 # 补充模块 B 附图（StatsBomb 15/16 微观回合级）：
-#   fig_supp03_micro_scatter_and_stars.png    (左=微观产量vs效率，右=6核心球星条形)
-#   fig_supp04_micro_teammate_and_poaching.png(左=同场队友挤出检验，右=抢点硬度画像)
+#   fig_supp03a_micro_volume_vs_efficiency.png(微观产量 vs 效率)
+#   fig_supp03b_micro_stars_decomp_bar.png    (6 位核心球星回合级三分解条形图)
+#   fig_supp04_micro_teammate_tilt.png        (同场在场回合队友资源倾斜检验)
 # 输出表格：
-#   output/tables/06a_main11yr_stars_career_compare.csv
-#   output/tables/06b_main11yr_stars_by_season.csv
+#   output/tables/06a_main10yr_stars_career_compare.csv
+#   output/tables/06b_main10yr_stars_by_season.csv
 #   output/tables/06c_suppB_sb1516_stars_compare.csv
-#   output/tables/06d_suppB_sb1516_poaching_profile.csv
+#   output/tables/06e_main10yr_messi_ronaldo_zscores.csv
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -29,40 +35,23 @@ source("R/helpers.R")
 ensure_project_dirs()
 
 # ---------------- 用户可自由调整的球星名单与门槛参数 ----------------
-MIN_CAREER_MINS90  <- 30   # 11 季主分析散点背景总体样本最低合计出场 (90 分钟场次)
-AUTO_EXTREME_TOP_K <- 2L   # 每张散点图自动标出“非球星正向极值点”个数（X/Y 轴各取 Top k 并去重）
+MIN_CAREER_MINS90  <- 30   # 10 季主分析散点背景总体样本最低合计出场 (90 分钟场次)
+MIN_PEER_RANK_MINS90 <- 100 # 球员标准分与同侪排名的主参照最低合计出场 (90 分钟场次)
+AUTO_EXTREME_TOP_K <- 2L   # 正向极值排名时每轴取前 k 名，再按白名单保留标签
 
-STARS_FBREF_13 <- DEFAULT_STARS_FBREF_13
-STARS_FBREF_9  <- DEFAULT_STARS_FBREF_9
-STARS_SB_11    <- DEFAULT_STARS_SB_11
+STARS_FBREF_8  <- DEFAULT_STARS_FBREF_8
+# 06a、06b 保留原有案例名单。
+REPORT_PLAYERS <- c(STARS_FBREF_8, "Victor Osimhen", "Darwin Núñez", "Timo Werner")
+STARS_SB_9     <- DEFAULT_STARS_SB_9
 STARS_SB_6     <- DEFAULT_STARS_SB_6
 
-cat("=== [Step 6] 开始生成 11 季统一主分析图集与补充模块 B 微观附图 ===\n")
+cat("=== [Step 6] 开始生成 10 季统一主分析图集与补充模块 B 微观附图 ===\n")
 
 stopifnot(
-  file.exists("cache/unified_11yr_decomp_panel.rds"),
-  file.exists("cache/sb1516_micro_decomp.rds"),
-  file.exists("output/tables/03a_sb1516_micro_profile.csv")
+  file.exists("cache/unified_10yr_decomp_panel.rds"),
+  file.exists("cache/match_10yr_panel.rds"),
+  file.exists("cache/sb1516_micro_decomp.rds")
 )
-
-# 清理旧版命名图片与表格
-obsolete_files <- c(
-  "output/figures/fig04_macro_volume_vs_efficiency.png",
-  "output/figures/fig05_macro_offball_vs_onball.png",
-  "output/figures/fig06_macro_qty_vs_quality.png",
-  "output/figures/fig07_macro_usage_concentration.png",
-  "output/figures/fig08_macro_9stars_decomp_compare.png",
-  "output/figures/fig10_micro_decomp_scatter_pair.png",
-  "output/figures/fig11_micro_usage_and_6stars_bar.png",
-  "output/figures/fig12_micro_poaching_difficulty.png",
-  "output/tables/06a_macro_stars_career_compare.csv",
-  "output/tables/06b_macro_stars_by_season.csv",
-  "output/tables/06c_micro_sb1516_stars_compare.csv",
-  "output/tables/06d_sb1516_stars_poaching_profile.csv"
-)
-for (f in obsolete_files) {
-  if (file.exists(f)) unlink(f)
-}
 
 check_player_matches <- function(dt, target_names, id_col, name_col, tag) {
   sub <- dt[get(name_col) %in% target_names]
@@ -86,74 +75,47 @@ safe_wmean <- function(x, w) {
   sum(x[ok] * w[ok]) / sum(w[ok])
 }
 
-# 复用的横向三分解发散堆叠条形图绘制函数
-build_decomp_bar_plot <- function(df_bar, y_col, off_col, on_col, eff_col, net_col, annot_col,
-                                  title_str, subtitle_str, x_str, right_pad_mult = 1.25, annot_size = 2.95) {
-  d <- copy(df_bar)
-  setorderv(d, net_col, order = 1L)
-  d[, .y_fac := factor(get(y_col), levels = get(y_col))]
-
-  comp_levels <- c("I. 无球产量超额", "II. 有球自创超额", "III. 射门把握效率")
-  long_dt <- rbindlist(list(
-    d[, .(.y_fac, Component = comp_levels[1], val = get(off_col))],
-    d[, .(.y_fac, Component = comp_levels[2], val = get(on_col))],
-    d[, .(.y_fac, Component = comp_levels[3], val = get(eff_col))]
-  ))
-  long_dt[, Component := factor(Component, levels = comp_levels)]
-
-  pos_ext <- pmax(d[[off_col]], 0) + pmax(d[[on_col]], 0) + pmax(d[[eff_col]], 0)
-  neg_ext <- pmin(d[[off_col]], 0) + pmin(d[[on_col]], 0) + pmin(d[[eff_col]], 0)
-  max_bx  <- max(c(pos_ext, d[[net_col]], 0), na.rm = TRUE)
-  min_bx  <- min(c(neg_ext, d[[net_col]], 0), na.rm = TRUE)
-  span    <- max(max_bx - min_bx, 1e-4)
-  ax_x    <- max_bx + span * 0.05
-  x_brks  <- pretty(c(min_bx, max_bx), n = 5)
-
-  d[, .net_x := get(net_col)]
-  d[, .ann   := get(annot_col)]
-
-  ggplot() +
-    geom_col(
-      data = long_dt,
-      aes(x = val, y = .y_fac, fill = Component),
-      position = "stack", width = 0.62, alpha = 0.92
-    ) +
-    geom_vline(xintercept = 0, color = "#334155", linewidth = 0.55) +
-    geom_point(
-      data = d,
-      aes(x = .net_x, y = .y_fac, shape = "净贡献代数之和"),
-      color = "#0F172A", fill = "#0F172A", size = 3.1
-    ) +
-    geom_text(
-      data = d,
-      aes(x = ax_x, y = .y_fac, label = .ann),
-      family = CN_FONT_FAMILY, hjust = 0, size = annot_size, color = "#1E293B"
-    ) +
-    scale_fill_manual(
-      name = "分解构成",
-      values = c("I. 无球产量超额" = PAL_OFF, "II. 有球自创超额" = PAL_ON, "III. 射门把握效率" = PAL_EFF)
-    ) +
-    scale_shape_manual(name = NULL, values = c("净贡献代数之和" = 18)) +
-    scale_x_continuous(
-      breaks = x_brks,
-      limits = c(min_bx - span * 0.05, ax_x + span * right_pad_mult)
-    ) +
-    labs(title = title_str, subtitle = subtitle_str, x = x_str, y = NULL) +
-    theme_book() +
-    theme(
-      legend.position    = "bottom",
-      legend.box         = "horizontal",
-      panel.grid.major.y = element_blank(),
-      axis.text.y        = element_text(face = "bold", size = 10, color = "#0F172A")
-    )
+# Values to the right of the bars share fixed column centres and headers.
+build_decomp_bar_plot <- function(d, players, metrics, stats, title, subtitle, x_title, source) {
+  ord <- order(d[[metrics[4]]])
+  d <- d[ord]
+  components <- c("无球创造", "有球自创", "射门把握效率")
+  parts <- rbindlist(lapply(seq_along(components), function(i) {
+    data.table(row = seq_len(nrow(d)), component = components[i], value = d[[metrics[i]]])
+  }))
+  parts[, component := factor(component, levels = components)]
+  extents <- parts[, .(lo = sum(pmin(value, 0)), hi = sum(pmax(value, 0))), by = row]
+  bar_range <- range(extents$lo, extents$hi)
+  span <- diff(bar_range)
+  # Allocate the right half to an aligned table. Keep axis ticks under the bars.
+  table_x <- bar_range[2] + span * seq(0.20, 1.12, length.out = ncol(stats))
+  limits <- c(bar_range[1] - span * 0.04, max(table_x) + span * 0.14)
+  ticks <- pretty(bar_range, n = 4)
+  ann <- rbindlist(lapply(seq_along(table_x), function(j) {
+    data.table(x = table_x[j], row = seq_len(nrow(d)), label = stats[[j]][ord])
+  }))
+  ggplot(parts, aes(value, row)) +
+    geom_col(aes(fill = component), orientation = "y", width = 0.56) +
+    geom_vline(xintercept = 0, linewidth = 0.45, color = "#64748B") +
+    geom_point(data = d, aes(x = .data[[metrics[4]]], y = seq_len(nrow(d)), shape = "净贡献"),
+               size = 3.8, color = "#0F172A") +
+    geom_text(data = ann, aes(x, row, label = label), family = CN_FONT_FAMILY,
+              size = 4, color = "#334155") +
+    annotate("text", x = table_x, y = nrow(d) + 0.77, label = names(stats),
+             size = 3.9, family = CN_FONT_FAMILY, fontface = "bold", color = "#475569") +
+    scale_fill_manual(NULL, values = setNames(c(PAL_OFF, PAL_ON, PAL_EFF), components)) +
+    scale_shape_manual(NULL, values = c("净贡献" = 18)) +
+    scale_x_continuous(breaks = ticks[ticks >= limits[1] & ticks <= bar_range[2]]) +
+    labs(title = title, subtitle = subtitle, caption = source, x = x_title) +
+    theme_book() + star_rows(d[[players]], limits, headers = TRUE)
 }
 
 # ------------------------------------------------------------------------------
-# 1. 主分析层：读取 11 季统一面板（2014/15–2024/25，全流程自建 My_xG）
+# 1. 主分析层：读取 10 季完整统一面板（2014/15–2023/24，Understat 原生 xG + PPML）
 # ------------------------------------------------------------------------------
-dt_main <- readRDS("cache/unified_11yr_decomp_panel.rds")
-check_player_matches(dt_main, STARS_FBREF_13, "player_fbid", "Player", "STARS_13_11YR")
-check_player_matches(dt_main, STARS_FBREF_9,  "player_fbid", "Player", "STARS_9_11YR")
+dt_main <- readRDS("cache/unified_10yr_decomp_panel.rds")
+check_player_matches(dt_main, REPORT_PLAYERS, "player_fbid", "Player", "STARS_11_10YR")
+check_player_matches(dt_main, STARS_FBREF_8,  "player_fbid", "Player", "STARS_8_10YR")
 
 pos_by_mins <- dt_main[, .(m = sum(Mins_90)), by = .(player_fbid, Player, pos_group)]
 pos_primary <- pos_by_mins[order(player_fbid, -m)][, .(Primary_Pos = as.character(pos_group[1])),
@@ -169,9 +131,9 @@ career_m <- dt_main[, .(
   Actual_Shots              = sum(S_total),
   Actual_S_off              = sum(S_off),
   Actual_S_on               = sum(S_on),
-  Actual_My_xG              = sum(xG_total),
-  Actual_My_xG_off          = sum(xG_off),
-  Actual_My_xG_on           = sum(xG_on),
+  Actual_xG                 = sum(xG_total),
+  Actual_xG_off             = sum(xG_off),
+  Actual_xG_on              = sum(xG_on),
   Actual_PKwon              = sum(PKwon),
   xShots_total              = sum(xShots_total),
   xShots_off                = sum(xShots_off),
@@ -199,9 +161,9 @@ career_m <- merge(pos_primary, career_m, by = c("player_fbid", "Player"))
 career_m[, `:=`(
   Actual_G_np_90      = Actual_G_np / Total_Mins_90,
   Actual_Shots_90     = Actual_Shots / Total_Mins_90,
-  Actual_My_xG_90     = Actual_My_xG / Total_Mins_90,
+  Actual_xG_90        = Actual_xG / Total_Mins_90,
   Actual_Conv_Rate    = ifelse(Actual_Shots > 0, Actual_G_np / Actual_Shots, NA_real_),
-  Actual_xG_per_Shot  = ifelse(Actual_Shots > 0, Actual_My_xG / Actual_Shots, NA_real_),
+  Actual_xG_per_Shot  = ifelse(Actual_Shots > 0, Actual_xG / Actual_Shots, NA_real_),
   S_excess_90         = S_excess / Total_Mins_90,
   off_qty_90          = off_qty / Total_Mins_90,
   off_qual_90         = off_qual / Total_Mins_90,
@@ -223,13 +185,18 @@ stopifnot(
 )
 
 career_bg    <- career_m[Total_Mins_90 >= MIN_CAREER_MINS90]
-career_stars <- career_m[Player %in% STARS_FBREF_13][order(-net_goal_contrib_90)]
+career_stars <- career_m[Player %in% REPORT_PLAYERS][order(-net_goal_contrib_90)]
+main_ligue1_ids <- union(
+  ligue1_majority_ids(dt_main, "player_fbid", "Comp", "Mins_90"),
+  ligue1_majority_ids(dt_main, "player_fbid", "Comp", "S_total")
+)
+main_ligue1_names <- career_bg[player_fbid %in% main_ligue1_ids, Player]
 
 cols_06a <- c(
   "Player", "player_fbid", "Primary_Pos", "Seasons", "Season_Span", "Age_Span", "Squads", "Total_Mins_90",
   "Actual_G_np", "Actual_Shots", "Actual_S_off", "Actual_S_on",
-  "Actual_My_xG", "Actual_PKwon",
-  "Actual_Conv_Rate", "Actual_xG_per_Shot", "Actual_G_np_90", "Actual_Shots_90", "Actual_My_xG_90",
+  "Actual_xG", "Actual_PKwon",
+  "Actual_Conv_Rate", "Actual_xG_per_Shot", "Actual_G_np_90", "Actual_Shots_90", "Actual_xG_90",
   "xShots_total", "S_excess", "S_excess_90", "xxG_total",
   "off_qty_90", "off_qual_90", "off_total_90",
   "on_qty_90", "on_qual_90", "on_total_90",
@@ -239,10 +206,10 @@ cols_06a <- c(
 fwrite(
   round_numeric_cols(career_stars[, ..cols_06a],
                      c("Seasons", "Actual_G_np", "Actual_Shots", "Actual_S_off", "Actual_S_on", "Actual_PKwon")),
-  "output/tables/06a_main11yr_stars_career_compare.csv", bom = TRUE
+  "output/tables/06a_main10yr_stars_career_compare.csv", bom = TRUE
 )
 
-season_stars <- dt_main[Player %in% STARS_FBREF_13][order(Player, Season_End_Year)]
+season_stars <- dt_main[Player %in% REPORT_PLAYERS][order(Player, Season_End_Year)]
 season_stars[, Conv_Rate := ifelse(S_total > 0, G_np_shot / S_total, NA_real_)]
 cols_06b <- c(
   "Player", "player_fbid", "Season_End_Year", "age_num", "Squad_clean", "Comp", "pos_group",
@@ -254,111 +221,341 @@ cols_06b <- c(
 fwrite(
   round_numeric_cols(season_stars[, ..cols_06b],
                      c("Season_End_Year", "Min_Playing", "G_np_shot", "S_total", "S_off", "S_on", "PKwon")),
-  "output/tables/06b_main11yr_stars_by_season.csv", bom = TRUE
+  "output/tables/06b_main10yr_stars_by_season.csv", bom = TRUE
 )
 
 # ------------------------------------------------------------------------------
-# 2. 绘制主分析图集 fig04–fig09（全 11 季统一口径：2014/15–2024/25）
+# 2. 绘制主分析图集 fig04–fig09（全 10 季完整口径：2014/15–2023/24）
 # ------------------------------------------------------------------------------
 # 图 4：产量超额 vs 效率超额
 df_f4 <- tag_focus_and_extremes(career_bg, "vol_total_90", "eff_total_90",
-                                STARS_FBREF_13, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
+                                STARS_FBREF_8, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                exclude_ext_vec = main_ligue1_names)
 fig4 <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_abline(intercept = c(0, 0.2, 0.4), slope = -1, linetype = "dotted", color = "#94A3B8", linewidth = 0.5)
 fig4 <- add_highlight_layers(fig4, df_f4, "vol_total_90", "eff_total_90", nudge_box = 0.50) +
-  labs(
-    title = "11 季统一总览：机会产量超额 (My_xG - xxG)/90 vs 射门把握效率 (G - My_xG)/90",
-    subtitle = sprintf("2014/15–2024/25 上游供球 WLS 基准（合计 >= %d 个90分钟，n=%d）；斜虚线为等净贡献线 (0 / +0.2 / +0.4 球/90)",
-                       MIN_CAREER_MINS90, nrow(df_f4)),
-    x = "每 90 分钟射门机会产量超额 (My_xG - xxG)/90",
-    y = "每 90 分钟射门把握效率超额 (G - My_xG)/90"
-  ) +
+  labs(title = "产量 vs 效率", subtitle = PERIOD_MAIN, caption = SOURCE_MAIN,
+       x = "机会产量  (xG − xxG) / 90", y = "射门把握  (G − xG) / 90") +
   theme_book() +
   theme(legend.position = "bottom")
-save_cn_png(fig4, "output/figures/fig04_main11yr_volume_vs_efficiency.png", width = 11.2, height = 6.7)
+save_cn_png(fig4, "output/figures/fig04_main10yr_volume_vs_efficiency.png")
 
 # 图 5：无球创造 vs 有球自创
 df_f5 <- tag_focus_and_extremes(career_bg, "off_total_90", "on_total_90",
-                                STARS_FBREF_13, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
+                                STARS_FBREF_8, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                exclude_ext_vec = main_ligue1_names)
 fig5 <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_abline(intercept = 0, slope = 1, linetype = "dotted", color = "#94A3B8", linewidth = 0.45)
 fig5 <- add_highlight_layers(fig5, df_f5, "off_total_90", "on_total_90", nudge_box = 0.50) +
-  labs(
-    title = "11 季机会来源双轴解构：无球跑动/抢点产量 vs 有球摆脱自创产量",
-    subtitle = sprintf("2014/15–2024/25 全周期自建 My_xG 加权均值（合计 >= %d 个90分钟，n=%d）；斜虚线为无球=有球等分线",
-                       MIN_CAREER_MINS90, nrow(df_f5)),
-    x = "每 90 分钟无球创造贡献 (My_xG_off - xxG_off)/90",
-    y = "每 90 分钟有球自创贡献 (My_xG_on - xxG_on)/90"
-  ) +
+  labs(title = "无球 vs 有球", subtitle = PERIOD_MAIN, caption = SOURCE_MAIN,
+       x = "无球创造  (xG_off − xxG_off) / 90", y = "有球自创  (xG_on − xxG_on) / 90") +
   theme_book() +
   theme(legend.position = "bottom")
-save_cn_png(fig5, "output/figures/fig05_main11yr_offball_vs_onball.png", width = 11.2, height = 6.7)
+save_cn_png(fig5, "output/figures/fig05_main10yr_offball_vs_onball.png")
 
 # 图 6：数量超额 vs 位置质量超额
 df_f6 <- tag_focus_and_extremes(career_bg, "qty_total_90", "qual_total_90",
-                                STARS_FBREF_13, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
+                                STARS_FBREF_8, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                exclude_ext_vec = main_ligue1_names)
 fig6 <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_abline(intercept = c(0, 0.2, 0.4), slope = -1, linetype = "dotted", color = "#94A3B8", linewidth = 0.5)
 fig6 <- add_highlight_layers(fig6, df_f6, "qty_total_90", "qual_total_90", nudge_box = 0.50) +
-  labs(
-    title = "11 季挤掉“远射浪射”水分：造机会数量超额 vs 射门位置质量超额",
-    subtitle = sprintf("精确分解 (My_xG - xxG)/90 = 数量贡献 + 位置质量贡献（n=%d）；X>0 但 Y<0 说明高射门量以低质远射为代价",
-                       nrow(df_f6)),
-    x = "数量超额贡献 (S - xShots)·q0 / 90（同位置均价折算）",
-    y = "位置质量超额贡献 S·(q - q0) / 90（单脚选位溢价/惩罚）"
-  ) +
+  labs(title = "数量 vs 质量", subtitle = PERIOD_MAIN, caption = SOURCE_MAIN,
+       x = "数量贡献  (S − xShots) × q0 / 90", y = "位置质量贡献  S × (q − q0) / 90") +
   theme_book() +
   theme(legend.position = "bottom")
-save_cn_png(fig6, "output/figures/fig06_main11yr_qty_vs_quality.png", width = 11.2, height = 6.7)
+save_cn_png(fig6, "output/figures/fig06_main10yr_qty_vs_quality.png")
 
 # 图 7：防“资源倾斜”检验
 bg_conc <- career_bg[!is.na(Teammates_Att_S_Excess_90)]
 df_f7 <- tag_focus_and_extremes(bg_conc, "S_excess_90", "Teammates_Att_S_Excess_90",
-                                STARS_FBREF_13, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
+                                STARS_FBREF_8, "Player", top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                exclude_ext_vec = bg_conc[player_fbid %in% main_ligue1_ids, Player])
 cor_m_conc <- cor.test(bg_conc$S_excess_90, bg_conc$Teammates_Att_S_Excess_90)
 fig7 <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_smooth(data = bg_conc, aes(x = S_excess_90, y = Teammates_Att_S_Excess_90),
-              method = "lm", se = TRUE, color = "#334155", fill = "#CBD5E1", linewidth = 0.75, alpha = 0.35)
+              method = "lm", formula = y ~ x, se = TRUE, color = "#334155", fill = "#CBD5E1", linewidth = 0.75, alpha = 0.35)
 fig7 <- add_highlight_layers(fig7, df_f7, "S_excess_90", "Teammates_Att_S_Excess_90", nudge_box = 0.50) +
-  labs(
-    title = sprintf("11 季防“资源倾斜”检验：个人超额射门 vs 同队其余锋线人均超额射门 (r = %.3f)",
-                    unname(cor_m_conc$estimate)),
-    subtitle = sprintf("右上象限：个人与锋线搭档共同多获机会（协同做大蛋糕）；右下象限：个人高产伴随队友出手被压低（n=%d）",
-                       nrow(df_f7)),
-    x = "球员本人每 90 分钟超额射门 (S - xShots)/90",
-    y = "同队其余前锋/边锋 (FW/FW_MF) 人均超额射门/90"
-  ) +
+  labs(title = "个人 vs 锋线队友", subtitle = PERIOD_MAIN, caption = SOURCE_MAIN,
+       x = "个人超额射门 / 90", y = "其余锋线队友人均超额射门 / 90") +
   theme_book() +
   theme(legend.position = "bottom")
-save_cn_png(fig7, "output/figures/fig07_main11yr_usage_concentration.png", width = 11.2, height = 6.7)
+save_cn_png(fig7, "output/figures/fig07_main10yr_usage_concentration.png")
 
-# 图 8：9 位核心对照球星横向三分解对照 + 实际数值与队友挤出对照
-bar9_df <- career_m[Player %in% STARS_FBREF_9]
-bar9_df[, raw_annot := sprintf(
-  "实进/90: %.2f | 实射/90: %.2f | 转化: %.1f%% | 队友超额射: %+.2f | 净贡献: %+.2f",
-  Actual_G_np_90, Actual_Shots_90, Actual_Conv_Rate * 100, Teammates_Att_S_Excess_90, net_goal_contrib_90
-)]
+# 图 8：8 位核心对照球星横向三分解对照 + 实际数值与队友挤出对照
+bar8_df <- career_m[Player %in% STARS_FBREF_8]
+stats8 <- bar8_df[, .(进球 = sprintf("%.2f", Actual_G_np_90), 射门 = sprintf("%.2f", Actual_Shots_90),
+                      转化率 = sprintf("%.1f%%", Actual_Conv_Rate * 100),
+                      队友超额射门 = sprintf("%+.2f", Teammates_Att_S_Excess_90))]
 fig8 <- build_decomp_bar_plot(
-  bar9_df, y_col = "Player",
-  off_col = "off_total_90", on_col = "on_total_90", eff_col = "eff_total_90",
-  net_col = "net_goal_contrib_90", annot_col = "raw_annot",
-  title_str = "9 位核心球星 11 季全周期：三分解贡献结构 vs 右侧实际原始表现与队友参照",
-  subtitle_str = "2014/15–2024/25 统一自建 My_xG + 上游 WLS 基准（非点球非直接任意球），完整涵盖梅罗中后期至哈姆新生代",
-  x_str = "每 90 分钟对团队超额进球贡献",
-  right_pad_mult = 1.45, annot_size = 2.95
+  bar8_df, "Player", c("off_total_90", "on_total_90", "eff_total_90", "net_goal_contrib_90"),
+  stats8, "球星进球贡献", paste("(G − xxG) / 90 ·", PERIOD_MAIN), "每 90 分钟超额贡献", SOURCE_MAIN
 )
-save_cn_png(fig8, "output/figures/fig08_main11yr_stars_decomp_bar.png", width = 13.0, height = 6.2)
+save_cn_png(fig8, "output/figures/fig08_main10yr_stars_decomp_bar.png")
 
-# 图 9（新增）：9 位核心球星 2014/15–2024/25 年度生涯轨迹（3×3 分面图）
-traj_raw <- dt_main[Player %in% STARS_FBREF_9, .(
+# 图 8b–8e、表 06e：先按逐场分钟确定锋线角色，再按球员生涯每 90 分钟值比较。
+front3_roles <- readRDS("cache/match_10yr_panel.rds")[, {
+  w_cf <- pmax(0, 1 - (w_wf + w_wam + w_am + w_wm + w_cm_dm + w_def))
+  .(front3_share = safe_wmean(w_cf + w_wf + w_wam, minutes_played))
+}, by = player_fbid]
+
+all_30 <- career_m[Total_Mins_90 >= 30]
+all_100 <- career_m[Total_Mins_90 >= MIN_PEER_RANK_MINS90]
+front3_career <- career_m[front3_roles[front3_share >= 0.50], on = "player_fbid", nomatch = NULL]
+front3_30 <- front3_career[Total_Mins_90 >= 30]
+front3_100 <- front3_career[Total_Mins_90 >= MIN_PEER_RANK_MINS90]
+metric_labels <- c(
+  net_goal_contrib_90 = "净进球贡献", off_total_90 = "无球创造",
+  on_total_90 = "有球自创", eff_total_90 = "射门把握效率"
+)
+pair_names <- c("Cristiano Ronaldo", "Lionel Messi")
+pair_stars <- bar8_df[match(pair_names, Player)]
+
+score_against_pool <- function(pool, id, label, weighting) {
+  weighted <- weighting == "mins_weighted"
+  w <- if (weighted) pool$Total_Mins_90 else rep(1, nrow(pool))
+  rbindlist(lapply(names(metric_labels), function(metric_id) {
+    x <- pool[[metric_id]]
+    values <- pair_stars[[metric_id]]
+    stopifnot(length(x) >= 2L, all(is.finite(x)), all(is.finite(values)))
+    mu <- if (weighted) weighted.mean(x, w) else mean(x)
+    centered <- x - mu
+    # 加权样本标准差采用可靠性权重修正，等权时分母为 n - 1。
+    sigma <- if (weighted) sqrt(sum(w * centered^2) / (sum(w) - sum(w^2) / sum(w))) else sd(x)
+    stopifnot(is.finite(sigma), sigma > 0)
+    data.table(
+      pool_id = id, pool_label = label, weighting = weighting, n_pool = length(x),
+      Player = pair_stars$Player, metric = metric_id, metric_label = unname(metric_labels[metric_id]),
+      player_val = values, pool_mean = mu, pool_sd = sigma, z_score = (values - mu) / sigma,
+      rank_in_pool = vapply(values, function(value) 1L + sum(x > value), integer(1)),
+      percentile = vapply(values, function(value) 100 * sum(w[x <= value]) / sum(w), numeric(1)),
+      pool_skewness = weighted.mean(centered^3, w) / weighted.mean(centered^2, w)^1.5
+    )
+  }))
+}
+
+primary_label <- sprintf("11footy 长出场锋线同侪（累计至少 %d×90 分钟）", MIN_PEER_RANK_MINS90)
+primary_z <- score_against_pool(front3_100, "front3_100", primary_label, "unweighted")
+zscores <- rbindlist(list(
+  primary_z,
+  score_against_pool(front3_100, "front3_100", primary_label, "mins_weighted"),
+  score_against_pool(front3_30, "front3_30", "11footy 锋线同侪（累计至少 30×90 分钟）", "unweighted"),
+  score_against_pool(all_100, "all_100",
+                     sprintf("全位置背景球员（累计至少 %d×90 分钟）", MIN_PEER_RANK_MINS90), "unweighted"),
+  score_against_pool(all_30, "all_30", "全位置背景球员（累计至少 30×90 分钟）", "unweighted")
+))
+fwrite(zscores, "output/tables/06e_main10yr_messi_ronaldo_zscores.csv", bom = TRUE)
+primary_stats <- unique(primary_z[, .(metric, metric_label, pool_mean, pool_sd)])
+primary_n <- nrow(front3_100)
+
+metric_formulas <- c(
+  net_goal_contrib_90 = "(G − xxG) / 90",
+  off_total_90        = "(xG_off − xxG_off) / 90",
+  on_total_90         = "(xG_on − xxG_on) / 90",
+  eff_total_90        = "(G − xG) / 90"
+)
+
+# 图 8b / 8c / 8d：8 位核心球星三项独立柱状图（左侧圆形头像 + 大号中文简称）
+build_star_metric_bar <- function(metric_id, positive_fill) {
+  stat <- primary_stats[metric == metric_id]
+  bars <- bar8_df[, .(Player, value = get(metric_id))]
+  setorder(bars, value, Player)
+  bars[, row := seq_len(.N)]
+  value_range <- range(0, bars$value, stat$pool_mean)
+  span <- diff(value_range)
+  bars[, `:=`(
+    z = (value - stat$pool_mean) / stat$pool_sd,
+    label = sprintf("%+.3f  (%+.2f SD)", value, (value - stat$pool_mean) / stat$pool_sd),
+    label_x = value + ifelse(value < 0, -0.025, 0.025) * span,
+    label_hjust = as.numeric(value < 0)
+  )]
+  x_limits <- value_range + c(if (any(bars$value < 0)) -0.44 else -0.04, 0.42) * span
+  mean_label <- sprintf("前场主力均值 %+.4f", stat$pool_mean)
+
+  ggplot(bars, aes(x = value, y = row)) +
+    geom_col(aes(fill = value < 0), orientation = "y", width = 0.56) +
+    geom_vline(xintercept = 0, color = "#334155", linewidth = 0.55) +
+    geom_vline(data = stat, aes(xintercept = pool_mean, linetype = mean_label),
+               color = "#475569", linewidth = 0.75, show.legend = TRUE) +
+    geom_text(aes(x = label_x, label = label, hjust = label_hjust),
+              family = CN_FONT_FAMILY, size = 4.2, fontface = "bold", color = "#1E293B") +
+    scale_fill_manual(values = c("FALSE" = positive_fill, "TRUE" = "#64748B"), guide = "none") +
+    scale_linetype_manual(name = NULL, values = "dashed") +
+    scale_x_continuous(breaks = pretty(value_range, n = 5), labels = scales::label_number(accuracy = 0.01)) +
+    labs(
+      title = stat$metric_label,
+      subtitle = sprintf("%s · %s", unname(metric_formulas[metric_id]), PERIOD_MAIN),
+      caption = SOURCE_MAIN,
+      x = "每 90 分钟超额贡献（进球）"
+    ) +
+    theme_book() +
+    star_rows(bars$Player, x_limits)
+}
+
+save_cn_png(build_star_metric_bar("off_total_90", PAL_OFF),
+            "output/figures/fig08b_main10yr_stars_offball_bar.png")
+save_cn_png(build_star_metric_bar("on_total_90", PAL_ON),
+            "output/figures/fig08c_main10yr_stars_onball_bar.png")
+save_cn_png(build_star_metric_bar("eff_total_90", PAL_EFF),
+            "output/figures/fig08d_main10yr_stars_finishing_bar.png")
+
+# 图 8e：梅西 vs C罗 四维标准分独立对比图（带双球星圆形头像徽章）
+pair_colors <- c("C罗" = PAL_SPECIAL, "梅西" = PAL_ON)
+pair_bars <- copy(primary_z)
+pair_bars[, `:=`(
+  star = unname(STAR_CN_SHORT_MAP[Player]),
+  row = match(metric, rev(names(metric_labels))) + ifelse(Player == pair_names[1], 0.18, -0.18),
+  label = sprintf("%+.2f SD · 第 %d/%d", z_score, rank_in_pool, n_pool)
+)]
+z_max <- max(pair_bars$z_score)
+z_limits <- c(0, z_max * 1.42)
+pair_bars[, `:=`(
+  label_x = z_score + 0.09,
+  label_hjust = 0
+)]
+
+badge_x <- z_limits[2] * 0.85
+fig8e <- ggplot(pair_bars, aes(x = z_score, y = row, fill = star)) +
+  geom_col(orientation = "y", width = 0.31) +
+  geom_vline(xintercept = 0, color = "#334155", linewidth = 0.6) +
+  geom_text(aes(x = label_x, label = label, hjust = label_hjust),
+            family = CN_FONT_FAMILY, size = 4.3, fontface = "bold", color = "#0F172A") +
+  avatar_at("Cristiano Ronaldo", badge_x - 0.58, 1.38, size_in = 0.72) +
+  annotate("text", x = badge_x - 0.58, y = 0.76, label = "C罗",
+           family = CN_FONT_FAMILY, fontface = "bold", size = 4.6, color = PAL_SPECIAL) +
+  avatar_at("Lionel Messi", badge_x + 0.34, 1.38, size_in = 0.72) +
+  annotate("text", x = badge_x + 0.34, y = 0.76, label = "梅西",
+           family = CN_FONT_FAMILY, fontface = "bold", size = 4.6, color = PAL_ON) +
+  scale_fill_manual(name = NULL, values = pair_colors) +
+  scale_x_continuous(breaks = seq(0, 5, by = 1), limits = z_limits, expand = expansion(mult = c(0.01, 0.02))) +
+  scale_y_continuous(breaks = seq_along(metric_labels), labels = rev(unname(metric_labels)),
+                     limits = c(0.45, 4.55)) +
+  coord_cartesian(clip = "off") +
+  labs(
+    title = "梅西 vs C罗：四维标准分",
+    subtitle = sprintf("相对 %d 名长期前场主力（≥ %d×90 分钟） · %s", primary_n, MIN_PEER_RANK_MINS90, PERIOD_MAIN),
+    caption = SOURCE_MAIN,
+    x = "超过前场主力均值（标准差倍数 SD）", y = NULL
+  ) +
+  theme_book() +
+  theme(
+    panel.grid.major.y = element_blank(),
+    axis.text.y = element_text(face = "bold", size = 14, color = "#0F172A")
+  )
+save_cn_png(fig8e, "output/figures/fig08e_main10yr_messi_ronaldo_zscores.png")
+
+# 图 8f / 8g / 8h / 8i：四张独立单图 —— 梅西与 C罗在 266 名长期前场主力分布中的圆形头像定位
+build_dist_avatar_plot <- function(metric_id, out_path) {
+  x_vec <- front3_100[[metric_id]]
+  stat <- primary_stats[metric == metric_id]
+  cr_row <- primary_z[metric == metric_id & Player == "Cristiano Ronaldo"]
+  lm_row <- primary_z[metric == metric_id & Player == "Lionel Messi"]
+
+  dens <- stats::density(x_vec, adjust = 1.15, n = 512)
+  dens_df <- data.table(x = dens$x, y = dens$y)
+  peak_y <- max(dens_df$y)
+
+  x_lo <- min(min(x_vec), min(dens_df$x))
+  x_hi <- max(max(x_vec), cr_row$player_val, lm_row$player_val)
+  x_span <- x_hi - x_lo
+  x_lim <- c(x_lo - 0.06 * x_span, x_hi + 0.16 * x_span)
+
+  # 计算各自位置的曲线高度，确保头像浮在曲线上方且绝不重叠
+  y_cr_curve <- stats::approx(dens_df$x, dens_df$y, xout = cr_row$player_val, rule = 2)$y
+  y_lm_curve <- stats::approx(dens_df$x, dens_df$y, xout = lm_row$player_val, rule = 2)$y
+
+  y_cr <- max(y_cr_curve + 0.34 * peak_y, 0.78 * peak_y)
+  y_lm <- max(y_lm_curve + 0.34 * peak_y, 0.78 * peak_y)
+
+  # 若横向距离较近，错开垂直高度（靠左侧在峰顶上方的那位更高）
+  if (abs(cr_row$player_val - lm_row$player_val) / x_span < 0.28) {
+    if (y_cr_curve >= y_lm_curve) {
+      y_cr <- max(y_cr, 1.32 * peak_y)
+      y_lm <- max(y_lm_curve + 0.32 * peak_y, 0.80 * peak_y)
+    } else {
+      y_lm <- max(y_lm, 1.32 * peak_y)
+      y_cr <- max(y_cr_curve + 0.32 * peak_y, 0.80 * peak_y)
+    }
+  } else {
+    # 距离充足时，让靠右的更高一点形成层次感
+    if (cr_row$player_val >= lm_row$player_val) {
+      y_cr <- max(y_cr, 0.96 * peak_y)
+      y_lm <- max(y_lm, 1.24 * peak_y)
+    } else {
+      y_lm <- max(y_lm, 0.96 * peak_y)
+      y_cr <- max(y_cr, 1.24 * peak_y)
+    }
+  }
+
+  y_top <- max(y_cr, y_lm, peak_y) + 0.38 * peak_y
+
+  # 标签放在头像正上方；若距右边界太近则略微左偏对齐
+  lbl_x <- function(xv) xv
+  lbl_hj <- function(xv) if ((x_lim[2] - xv) / diff(x_lim) < 0.16) 0.75 else 0.50
+
+  cr_lbl <- sprintf("C罗  %+.2f SD\n第 %d/%d 名", cr_row$z_score, cr_row$rank_in_pool, primary_n)
+  lm_lbl <- sprintf("梅西  %+.2f SD\n第 %d/%d 名", lm_row$z_score, lm_row$rank_in_pool, primary_n)
+
+  p <- ggplot() +
+    geom_histogram(
+      data = data.table(x = x_vec), aes(x = x, y = after_stat(density)),
+      bins = 24, fill = "#CBD5E1", color = "#FFFFFF", alpha = 0.55, linewidth = 0.35
+    ) +
+    geom_area(data = dens_df, aes(x = x, y = y), fill = "#94A3B8", alpha = 0.22) +
+    geom_line(data = dens_df, aes(x = x, y = y), color = "#475569", linewidth = 0.9) +
+    annotate("segment", x = stat$pool_mean, xend = stat$pool_mean, y = 0, yend = peak_y * 1.08,
+             linetype = "dashed", color = "#64748B", linewidth = 0.75) +
+    annotate("label", x = stat$pool_mean - 0.015 * x_span, y = peak_y * 1.07,
+             label = sprintf("均值 %+.3f", stat$pool_mean),
+             hjust = 1, vjust = 0.5, fill = "#FFFFFFE8",
+             label.padding = grid::unit(0.14, "lines"),
+             family = CN_FONT_FAMILY, size = 3.9, fontface = "bold", color = "#475569") +
+    # C罗立柱、底点、圆形头像与标签
+    annotate("segment", x = cr_row$player_val, xend = cr_row$player_val, y = 0, yend = y_cr - 0.12 * peak_y,
+             color = PAL_SPECIAL, linewidth = 1.25) +
+    annotate("point", x = cr_row$player_val, y = 0, color = PAL_SPECIAL, size = 3.6) +
+    avatar_at("Cristiano Ronaldo", cr_row$player_val, y_cr, size_in = 0.80) +
+    annotate("text", x = lbl_x(cr_row$player_val), y = y_cr + 0.24 * peak_y, label = cr_lbl,
+             hjust = lbl_hj(cr_row$player_val), vjust = 0, lineheight = 1.08,
+             family = CN_FONT_FAMILY, size = 4.2, fontface = "bold", color = PAL_SPECIAL) +
+    # 梅西立柱、底点、圆形头像与标签
+    annotate("segment", x = lm_row$player_val, xend = lm_row$player_val, y = 0, yend = y_lm - 0.12 * peak_y,
+             color = PAL_ON, linewidth = 1.25) +
+    annotate("point", x = lm_row$player_val, y = 0, color = PAL_ON, size = 3.6) +
+    avatar_at("Lionel Messi", lm_row$player_val, y_lm, size_in = 0.80) +
+    annotate("text", x = lbl_x(lm_row$player_val), y = y_lm + 0.24 * peak_y, label = lm_lbl,
+             hjust = lbl_hj(lm_row$player_val), vjust = 0, lineheight = 1.08,
+             family = CN_FONT_FAMILY, size = 4.2, fontface = "bold", color = PAL_ON) +
+    scale_x_continuous(breaks = pretty(c(x_lo, x_hi), n = 6)) +
+    scale_y_continuous(breaks = NULL, expand = expansion(mult = c(0.02, 0))) +
+    coord_cartesian(xlim = x_lim, ylim = c(0, y_top), clip = "off") +
+    labs(
+      title = sprintf("%s：梅罗所处位置", stat$metric_label),
+      subtitle = sprintf("%s · %d 名长期前场主力 · %s", unname(metric_formulas[metric_id]), primary_n, PERIOD_MAIN),
+      caption = SOURCE_MAIN,
+      x = "每 90 分钟超额贡献（进球）", y = NULL
+    ) +
+    theme_book() +
+    theme(panel.grid.major.y = element_blank())
+
+  save_cn_png(p, out_path)
+}
+
+build_dist_avatar_plot("net_goal_contrib_90", "output/figures/fig08f_main10yr_dist_net.png")
+build_dist_avatar_plot("off_total_90",        "output/figures/fig08g_main10yr_dist_offball.png")
+build_dist_avatar_plot("on_total_90",         "output/figures/fig08h_main10yr_dist_onball.png")
+build_dist_avatar_plot("eff_total_90",        "output/figures/fig08i_main10yr_dist_finishing.png")
+
+# 图 9：8 位核心球星 2014/15–2023/24 年度生涯轨迹（2×4 分面图，中文简称）
+traj_raw <- dt_main[Player %in% STARS_FBREF_8, .(
   Mins_90             = sum(Mins_90),
   off_total_90        = sum(off_total) / sum(Mins_90),
   on_total_90         = sum(on_total) / sum(Mins_90),
@@ -366,65 +563,58 @@ traj_raw <- dt_main[Player %in% STARS_FBREF_9, .(
   net_goal_contrib_90 = sum(net_goal_contrib) / sum(Mins_90)
 ), by = .(Player, Season_End_Year)]
 
-star_order <- career_m[Player %in% STARS_FBREF_9][order(-net_goal_contrib_90)]$Player
-traj_raw[, Player := factor(Player, levels = star_order)]
+star_order_cn <- unname(STAR_CN_SHORT_MAP[career_m[Player %in% STARS_FBREF_8][order(-net_goal_contrib_90)]$Player])
+traj_raw[, Player_cn := factor(unname(STAR_CN_SHORT_MAP[Player]), levels = star_order_cn)]
 
 traj_long <- rbindlist(list(
-  traj_raw[, .(Player, Season_End_Year, comp = "I. 无球创造贡献", val = off_total_90)],
-  traj_raw[, .(Player, Season_End_Year, comp = "II. 有球自创贡献", val = on_total_90)],
-  traj_raw[, .(Player, Season_End_Year, comp = "III. 射门把握效率", val = eff_total_90)],
-  traj_raw[, .(Player, Season_End_Year, comp = "净贡献总和 (G - xxG)/90", val = net_goal_contrib_90)]
+  traj_raw[, .(Player_cn, Season_End_Year, comp = "无球创造", val = off_total_90)],
+  traj_raw[, .(Player_cn, Season_End_Year, comp = "有球自创", val = on_total_90)],
+  traj_raw[, .(Player_cn, Season_End_Year, comp = "射门把握", val = eff_total_90)],
+  traj_raw[, .(Player_cn, Season_End_Year, comp = "净贡献",   val = net_goal_contrib_90)]
 ))
-traj_long[, comp := factor(comp, levels = c(
-  "净贡献总和 (G - xxG)/90", "I. 无球创造贡献", "II. 有球自创贡献", "III. 射门把握效率"
-))]
+traj_long[, comp := factor(comp, levels = c("净贡献", "无球创造", "有球自创", "射门把握"))]
 
 fig9 <- ggplot(traj_long, aes(x = Season_End_Year, y = val, color = comp, linetype = comp)) +
-  geom_hline(yintercept = 0, color = "#64748B", linewidth = 0.45, linetype = "dotted") +
-  geom_line(linewidth = 0.90) +
-  geom_point(size = 1.85) +
-  facet_wrap(~Player, ncol = 3) +
+  geom_hline(yintercept = 0, color = "#64748B", linewidth = 0.5, linetype = "dotted") +
+  geom_line(linewidth = 1.05) +
+  geom_point(size = 2.1) +
+  facet_wrap(~Player_cn, ncol = 4) +
   scale_color_manual(
-    name = "指标维度",
-    values = c(
-      "净贡献总和 (G - xxG)/90" = "#0F172A",
-      "I. 无球创造贡献"          = PAL_OFF,
-      "II. 有球自创贡献"         = PAL_ON,
-      "III. 射门把握效率"        = PAL_EFF
-    )
+    name = NULL,
+    values = c("净贡献" = "#0F172A", "无球创造" = PAL_OFF, "有球自创" = PAL_ON, "射门把握" = PAL_EFF)
   ) +
   scale_linetype_manual(
-    name = "指标维度",
-    values = c(
-      "净贡献总和 (G - xxG)/90" = "solid",
-      "I. 无球创造贡献"          = "solid",
-      "II. 有球自创贡献"         = "solid",
-      "III. 射门把握效率"        = "dashed"
-    )
+    name = NULL,
+    values = c("净贡献" = "solid", "无球创造" = "solid", "有球自创" = "solid", "射门把握" = "dashed")
   ) +
-  scale_x_continuous(breaks = c(2015, 2017, 2019, 2021, 2023, 2025)) +
+  scale_x_continuous(breaks = c(2015, 2018, 2021, 2024)) +
   labs(
-    title = "9 位核心球星 11 季逐年能力演化轨迹（2014/15–2024/25，统一 My_xG 口径）",
-    subtitle = "横轴为赛季结束年份（2015 即 2014/15 赛季；仅包含单季出场 >= 900 分钟）；黑线为总超额贡献，彩线为三项拆解",
-    x = "赛季结束年份",
-    y = "每 90 分钟超额贡献（进球数）"
+    title = "8 位核心球星年度轨迹",
+    subtitle = sprintf("(G − xxG) / 90 三分解 · %s", PERIOD_MAIN),
+    caption = SOURCE_MAIN,
+    x = "赛季结束年份", y = "每 90 分钟超额贡献"
   ) +
   theme_book() +
-  theme(legend.position = "bottom")
+  theme(panel.spacing = grid::unit(1.1, "lines"))
 
-save_cn_png(fig9, "output/figures/fig09_main11yr_stars_trajectory.png", width = 14.2, height = 9.2)
-cat("    [主分析图] 已保存 fig04 ~ fig09 与 06a / 06b 对比表\n")
+save_cn_png(fig9, "output/figures/fig09_main10yr_stars_trajectory.png", width = 14.5, height = 7.6)
+cat(sprintf(paste0(
+  "    [主分析图] 已保存 fig04–09（含 fig08b–08i）与 06a、06b、06e 表；同侪样本数：",
+  "front3_100 = %d，front3_30 = %d，all_100 = %d，all_30 = %d。\n"
+), primary_n, nrow(front3_30), nrow(all_100), nrow(all_30)))
 
 # ------------------------------------------------------------------------------
-# 3. 补充模块 B（StatsBomb 15/16 微观回合级）：导出 06c / 06d 与补充附图 supp03–supp04
+# 3. 补充模块 B（StatsBomb 15/16 微观回合级）：导出 06c 与 3 张独立补充附图
 # ------------------------------------------------------------------------------
 sb_micro <- readRDS("cache/sb1516_micro_decomp.rds")
-check_player_matches(sb_micro, names(STARS_SB_11), "player_id", "player_name", "STARS_SB_11")
+check_player_matches(sb_micro, names(STARS_SB_9), "player_id", "player_name", "STARS_SB_9")
 sb_micro[, short_label := ifelse(
-  player_name %in% names(STARS_SB_11), unname(STARS_SB_11[player_name]), player_name
+  player_name %in% names(STARS_SB_9), unname(STARS_SB_9[player_name]), player_name
 )]
+sb_ligue1_ids <- ligue1_majority_ids(sb_micro, "player_id", "league", "S_total")
+sb_ligue1_names <- sb_micro[player_id %in% sb_ligue1_ids, player_name]
 
-sb_stars <- sb_micro[player_name %in% names(STARS_SB_11)][order(-net_goal_contrib)]
+sb_stars <- sb_micro[player_name %in% names(STARS_SB_9)][order(-net_goal_contrib)]
 sb_stars[, `:=`(
   Conv_Rate  = ifelse(S_total > 0, G_np_shot / S_total, NA_real_),
   G_minus_xG = eff_total
@@ -443,137 +633,69 @@ fwrite(
   "output/tables/06c_suppB_sb1516_stars_compare.csv", bom = TRUE
 )
 
-# 补充图 3：左 = 微观产量 vs 效率散点；右 = 6 位 15/16 代表球星条形对照
+# 补充图 3a：微观产量 vs 效率散点（英文名）
 df_s3a <- tag_focus_and_extremes(sb_micro, "vol_total_100", "eff_total_100",
-                                 names(STARS_SB_11), "player_name", label_map = STARS_SB_11,
-                                 top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
-ps3_left <- ggplot() +
+                                 names(STARS_SB_9), "player_name", label_map = STARS_SB_9,
+                                 top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                 exclude_ext_vec = sb_ligue1_names)
+fig_s3a <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_abline(intercept = c(0, 0.3), slope = -1, linetype = "dotted", color = "#94A3B8", linewidth = 0.45)
-ps3_left <- add_highlight_layers(ps3_left, df_s3a, "vol_total_100", "eff_total_100", nudge_box = 0.45) +
+fig_s3a <- add_highlight_layers(fig_s3a, df_s3a, "vol_total_100", "eff_total_100", nudge_box = 0.48) +
   labs(
-    title = "回合级产量超额 vs 射门把握效率",
-    x = "每百个在场本队回合：机会产量超额 (xG - xxG)/100回合",
-    y = "每百回合：射门效率超额 (G - xG)/100回合"
+    title = "回合级：产量 vs 效率",
+    subtitle = "2015/16 四大联赛（每百进攻回合）",
+    caption = SOURCE_SB,
+    x = "机会产量  (xG − xxG) / 100回合",
+    y = "射门把握  (G − xG) / 100回合"
   ) +
-  theme_book() +
-  theme(legend.position = "bottom")
+  theme_book()
+save_cn_png(fig_s3a, "output/figures/fig_supp03a_micro_volume_vs_efficiency.png")
 
+# 补充图 3b：6 位核心球星回合级三分解条形图（圆形头像 + 中文简称）
 bar6_df <- sb_stars[short_label %in% STARS_SB_6]
-bar6_df[, raw_annot := sprintf(
-  "实进/百回: %.2f | 实射/百回: %.2f | 队友超额: %+.2f | 净贡献: %+.2f",
-  G_np_shot_100, S_total_100, teammates_onpitch_S_excess_100, net_goal_contrib_100
+stats6 <- bar6_df[, .(
+  进球 = sprintf("%.2f", G_np_shot_100),
+  射门 = sprintf("%.2f", S_total_100),
+  队友超额 = sprintf("%+.2f", teammates_onpitch_S_excess_100),
+  净贡献 = sprintf("%+.2f", net_goal_contrib_100)
 )]
-ps3_right <- build_decomp_bar_plot(
-  bar6_df, y_col = "short_label",
-  off_col = "off_total_100", on_col = "on_total_100", eff_col = "eff_total_100",
-  net_col = "net_goal_contrib_100", annot_col = "raw_annot",
-  title_str = "6 位 15/16 核心球星：回合级三分解 vs 实际原始产出",
-  subtitle_str = NULL,
-  x_str = "每百个本队在场进攻回合的超额净贡献",
-  right_pad_mult = 1.38, annot_size = 2.75
+fig_s3b <- build_decomp_bar_plot(
+  bar6_df, "short_label", c("off_total_100", "on_total_100", "eff_total_100", "net_goal_contrib_100"),
+  stats6, "回合级球星进球贡献", "(G − xxG) / 100回合 · 2015/16", "每百进攻回合超额贡献", SOURCE_SB
 )
+save_cn_png(fig_s3b, "output/figures/fig_supp03b_micro_stars_decomp_bar.png")
 
-save_cn_png_pair(
-  ps3_left, ps3_right, "output/figures/fig_supp03_micro_scatter_and_stars.png",
-  width = 15.6, height = 6.6, widths = c(1.0, 1.12),
-  main_title = "补充模块 B（微观回合对照）：控住单回合阵型、反击、比分与防线后的复核结果",
-  main_subtitle = sprintf("StatsBomb 2015/16 英/西/意/法 1,517 场合格进攻/中场球员（>= %d 射且 >= %d 回合，n=%d）",
-                          min(sb_micro$S_total), min(sb_micro$n_poss_total), nrow(sb_micro))
-)
-
-# 补充图 4：左 = 同场 Stint 队友资源倾斜检验；右 = 抢点硬度微观画像
-df_s4a <- tag_focus_and_extremes(sb_micro, "S_excess_100", "teammates_onpitch_S_excess_100",
-                                 names(STARS_SB_11), "player_name", label_map = STARS_SB_11,
-                                 top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
+# 补充图 4：同场在场回合队友资源倾斜检验（英文名）
+df_s4 <- tag_focus_and_extremes(sb_micro, "S_excess_100", "teammates_onpitch_S_excess_100",
+                                names(STARS_SB_9), "player_name", label_map = STARS_SB_9,
+                                top_k = AUTO_EXTREME_TOP_K, mode = "both_pos",
+                                exclude_ext_vec = sb_ligue1_names)
 cor_micro_conc <- cor.test(sb_micro$S_excess_100, sb_micro$teammates_onpitch_S_excess_100)
 
-ps4_left <- ggplot() +
+fig_s4 <- ggplot() +
   geom_hline(yintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "#64748B", linewidth = 0.45) +
   geom_smooth(data = sb_micro, aes(x = S_excess_100, y = teammates_onpitch_S_excess_100),
-              method = "lm", se = TRUE, color = "#334155", fill = "#CBD5E1", linewidth = 0.75, alpha = 0.35)
-ps4_left <- add_highlight_layers(ps4_left, df_s4a, "S_excess_100", "teammates_onpitch_S_excess_100", nudge_box = 0.45) +
+              method = "lm", formula = y ~ x, se = TRUE, color = "#334155", fill = "#CBD5E1", linewidth = 0.85, alpha = 0.35)
+fig_s4 <- add_highlight_layers(fig_s4, df_s4, "S_excess_100", "teammates_onpitch_S_excess_100", nudge_box = 0.48) +
   labs(
-    title = sprintf("同场在场回合队友资源倾斜检验 (r = %.3f)", unname(cor_micro_conc$estimate)),
-    x = "球员本人每百回合超额射门 (S - xShots)/100回合",
-    y = "同时在场其余进攻/中场队友合计超额射门/100回合"
+    title = "回合级：个人 vs 同场队友",
+    subtitle = sprintf("r = %.3f · 2015/16", unname(cor_micro_conc$estimate)),
+    caption = SOURCE_SB,
+    x = "个人超额射门 / 100回合",
+    y = "同场其余进攻队友超额射门 / 100回合"
   ) +
-  theme_book() +
-  theme(legend.position = "bottom")
+  theme_book()
+save_cn_png(fig_s4, "output/figures/fig_supp04_micro_teammate_tilt.png")
 
-sb_prof <- fread("output/tables/03a_sb1516_micro_profile.csv")
-check_player_matches(sb_prof, names(STARS_SB_11), "player_id", "player_name", "STARS_SB_11_POACH")
-sb_prof_stars <- sb_prof[player_name %in% names(STARS_SB_11)][order(-npxg_off)]
-sb_prof_stars[, short_label := unname(STARS_SB_11[player_name])]
-fwrite(round_numeric_cols(sb_prof_stars, c("player_id", "S_total", "S_off", "S_on", "goals_np")),
-       "output/tables/06d_suppB_sb1516_poaching_profile.csv", bom = TRUE)
+for (old_f in c("output/figures/fig_supp03_micro_scatter_and_stars.png",
+                "output/figures/fig_supp04_micro_teammate_and_poaching.png",
+                "output/figures/fig_supp04a_micro_teammate_tilt.png",
+                "output/figures/fig_supp04b_micro_poaching_profile.png",
+                "output/tables/06d_suppB_sb1516_poaching_profile.csv")) {
+  if (file.exists(old_f)) unlink(old_f)
+}
 
-df_s4b <- tag_focus_and_extremes(sb_prof, "off_first_time_rate", "off_under_pressure_rate",
-                                 names(STARS_SB_11), "player_name", label_map = STARS_SB_11,
-                                 top_k = AUTO_EXTREME_TOP_K, mode = "both_pos")
-ps4_right <- ggplot() +
-  geom_point(
-    data = df_s4b[point_tier == "背景总体"],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, size = npxg_off, color = point_tier, shape = point_tier),
-    alpha = 0.42
-  ) +
-  geom_point(
-    data = df_s4b[point_tier == "正向极值（自动标出）"],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, size = npxg_off),
-    shape = 18, color = "#0F172A", stroke = 1.0, show.legend = FALSE
-  ) +
-  geom_point(
-    data = df_s4b[point_tier == "正向极值（自动标出）"],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, size = npxg_off, color = point_tier, shape = point_tier),
-    alpha = 0.95
-  ) +
-  geom_point(
-    data = df_s4b[point_tier == "指定球星"],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, size = npxg_off),
-    shape = 19, color = "#0F172A", stroke = 1.0, show.legend = FALSE
-  ) +
-  geom_point(
-    data = df_s4b[point_tier == "指定球星"],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, size = npxg_off, color = point_tier, shape = point_tier),
-    alpha = 0.95
-  ) +
-  geom_label_repel(
-    data = df_s4b[!is.na(plot_label)],
-    aes(x = off_first_time_rate, y = off_under_pressure_rate, label = plot_label, color = point_tier),
-    family = CN_FONT_FAMILY, size = 2.8, fontface = "bold",
-    fill = "#FFFFFFDC", label.size = NA, label.padding = grid::unit(0.10, "lines"),
-    box.padding = 0.48, point.padding = 0.35, min.segment.length = 0,
-    segment.color = "#475569", segment.size = 0.42, force = 5.5, max.iter = 20000,
-    max.overlaps = Inf, seed = 42, show.legend = FALSE
-  ) +
-  scale_color_manual(
-    name = "样本层级",
-    values = c("背景总体" = PAL_BG, "正向极值（自动标出）" = PAL_EXTREME, "指定球星" = PAL_STAR),
-    drop = FALSE
-  ) +
-  scale_shape_manual(
-    name = "样本层级",
-    values = c("背景总体" = 16, "正向极值（自动标出）" = 18, "指定球星" = 19),
-    drop = FALSE
-  ) +
-  scale_size_continuous(name = "无球累计 npxG", range = c(1.6, 7.0)) +
-  scale_x_continuous(labels = function(x) sprintf("%.0f%%", x * 100)) +
-  scale_y_continuous(labels = function(x) sprintf("%.0f%%", x * 100)) +
-  labs(
-    title = "无球抢点硬度：一脚抢射占比 vs 受压迫起脚占比",
-    x = "无球射门中“一脚不停球直接抢射 (first_time)”占比",
-    y = "无球射门中“受防守贴身压迫起脚 (under_pressure)”占比"
-  ) +
-  theme_book() +
-  theme(legend.position = "bottom", legend.box = "horizontal")
-
-save_cn_png_pair(
-  ps4_left, ps4_right, "output/figures/fig_supp04_micro_teammate_and_poaching.png",
-  width = 15.4, height = 6.6, widths = c(0.95, 1.08),
-  main_title = "补充模块 B（深度结构核验）：同场在场队友资源倾斜对比 & 15/16 无球抢点难度画像",
-  main_subtitle = "左：同 Stint 同时在场其余进攻队友精确加总对照；右：合格球员无球抢点（总射 >=25 且无球射 >=15）难度分布"
-)
-
-cat("=== [Step 6] 完成！已输出 06a–06d 表与主分析 fig04–09 / 补充 fig_supp03–04 ===\n")
+cat("=== [Step 6] 完成！已输出 06a–06c、06e 表、主分析 fig04–09（含 08b–08i）与 3 张独立补充附图 ===\n")

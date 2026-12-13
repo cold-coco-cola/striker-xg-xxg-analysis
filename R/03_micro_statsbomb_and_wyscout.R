@@ -4,12 +4,12 @@
 #                       Carry 3/5/8 码敏感性与 Understat 15/16 无球口径校准
 #
 # 输出表格：
-#   output/tables/03a_sb1516_micro_profile.csv        (StatsBomb 15/16 抢点难度画像)
 #   output/tables/03b_threshold_sensitivity.csv       (3/5/8 码 Carry 敏感性与 15/16 跨源校准)
 #   output/tables/03d_sb1516_possession_decomp.csv    (微观回合级全分解主表)
 #   output/tables/03e_sb1516_xshot_model_coefs.csv    (单回合逻辑回归 xShot 系数与 OR)
-# 输出图表（220 dpi）：
-#   output/figures/fig_supp02_micro_xshot_mechanism.png
+# 输出图表（240 dpi）：
+#   output/figures/fig_supp02a_micro_xshot_by_role.png
+#   output/figures/fig_supp02b_micro_xshot_context_or.png
 # 输出缓存：
 #   cache/sb1516_micro_decomp.rds
 # ==============================================================================
@@ -25,10 +25,8 @@ ensure_project_dirs()
 
 # ---------------- 用户可调参数 ----------------
 CARRY_THRESHOLDS <- c(3, 5, 8)  # Carry 距离阈值敏感性范围（码）
-MAIN_CARRY_YARDS <- 5           # 主口径带球阈值（码）
 MIN_SB_SHOTS     <- 25L         # 进入 StatsBomb 球员汇总/对比的最低非点球射门数
 MIN_SB_POSS      <- 400L        # 进入 StatsBomb 回合级样本的最低经历本队回合数
-MIN_WY_SHOTS     <- 25L         # Wyscout 17/18 外部复验最低射门数
 
 cat("=== [Step 3] 开始微观回合级 xShot/xxG 建模与跨源验证 ===\n")
 
@@ -150,67 +148,67 @@ role_cn <- c("CF" = "中锋 (CF)", "Winger" = "边锋/边前卫", "CAM" = "前�
 grid_role[, role_cn := factor(unname(role_cn[role_disp]), levels = rev(unname(role_cn)))]
 
 role_long <- rbind(
-  grid_role[, .(role_cn, cf_disp, mode = "无球射门期望 (xShot_off)", prob = p_off * 100)],
-  grid_role[, .(role_cn, cf_disp, mode = "有球射门期望 (xShot_on)",  prob = p_on  * 100)]
+  grid_role[, .(role_cn, cf_disp, mode = "无球期望 xShot_off", prob = p_off * 100)],
+  grid_role[, .(role_cn, cf_disp, mode = "有球期望 xShot_on",  prob = p_on  * 100)]
 )
-role_long[, mode := factor(mode, levels = c("无球射门期望 (xShot_off)", "有球射门期望 (xShot_on)"))]
+role_long[, mode := factor(mode, levels = c("无球期望 xShot_off", "有球期望 xShot_on"))]
 
 p9_left <- ggplot(role_long, aes(x = role_cn, y = prob, fill = mode)) +
-  geom_col(position = "stack", width = 0.62, alpha = 0.92) +
+  geom_col(position = "stack", width = 0.60, alpha = 0.92) +
   coord_flip() +
   facet_wrap(~cf_disp, ncol = 1) +
-  scale_fill_manual(values = c("无球射门期望 (xShot_off)" = PAL_OFF, "有球射门期望 (xShot_on)" = PAL_ON)) +
+  scale_fill_manual(values = c("无球期望 xShot_off" = PAL_OFF, "有球期望 xShot_on" = PAL_ON)) +
   labs(
-    title = "场上角色 × 锋线阵型结构对单回合射门期望的影响",
-    x = NULL, y = "每百个本队进攻回合的预测射门次数 (次 / 100 回合)", fill = NULL
+    title = "角色 × 阵型：单回合射门期望",
+    subtitle = "每百进攻回合预测射门 · 2015/16",
+    caption = SOURCE_SB,
+    x = NULL, y = "预测射门次数 / 100 回合", fill = NULL
   ) +
   theme_book() +
-  theme(legend.position = "bottom", panel.grid.major.y = element_blank())
+  theme(panel.grid.major.y = element_blank())
 
-# 图 9 右图：战术环境与对手防守对单回合射门概率的优势比（OR）
 ctx_map <- c(
-  "start_zoneAtt_3rd"           = "起点位置: 进攻三区 (vs 中场)",
-  "start_zoneOwn_3rd"           = "起点位置: 本方三区 (vs 中场)",
-  "pattern_groupCounter"        = "进攻形态: 反击 (vs 阵地)",
-  "pattern_groupCorner"         = "进攻形态: 角球 (vs 阵地)",
-  "pattern_groupSetPiece_Throw" = "进攻形态: 任意球/界外球",
-  "score_stateLeading"          = "实时比分: 本方领先 (vs 平局)",
-  "score_stateTrailing"         = "实时比分: 本方落后 (vs 平局)",
-  "is_home"                     = "主场作战 (vs 客场)",
-  "opp_def_npxga_90"            = "对手外生场均失 npxG (+1 球)"
+  "start_zoneAtt_3rd"           = "起点：进攻三区",
+  "start_zoneOwn_3rd"           = "起点：本方三区",
+  "pattern_groupCounter"        = "进攻形态：反击",
+  "pattern_groupCorner"         = "进攻形态：角球",
+  "pattern_groupSetPiece_Throw" = "进攻形态：任意球/界外球",
+  "score_stateLeading"          = "比分：领先",
+  "score_stateTrailing"         = "比分：落后",
+  "is_home"                     = "主场作战",
+  "opp_def_npxga_90"            = "对手场均失 xG (+1)"
 )
 ctx_df <- sb_coef_tbl[term %in% names(ctx_map)]
 ctx_df[, term_cn := factor(unname(ctx_map[term]), levels = rev(unname(ctx_map)))]
+ctx_df[, mod_short := ifelse(grepl("无球", model), "无球 xShot_off", "有球 xShot_on")]
 
-p9_right <- ggplot(ctx_df, aes(x = odds_ratio, y = term_cn, color = model)) +
-  geom_vline(xintercept = 1, linetype = "dashed", color = "#475569", linewidth = 0.55) +
+p9_right <- ggplot(ctx_df, aes(x = odds_ratio, y = term_cn, color = mod_short)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = "#475569", linewidth = 0.6) +
   geom_errorbar(aes(xmin = or_ci_low, xmax = or_ci_high),
-                orientation = "y", position = position_dodge(width = 0.52),
-                width = 0.25, linewidth = 0.8) +
-  geom_point(position = position_dodge(width = 0.52), size = 2.8) +
+                orientation = "y", position = position_dodge(width = 0.54),
+                width = 0.25, linewidth = 0.95) +
+  geom_point(position = position_dodge(width = 0.54), size = 3.4) +
   scale_x_log10() +
-  scale_color_manual(values = c("无球回合射门模型 (xShot_off)" = PAL_OFF,
-                                "有球回合射门模型 (xShot_on)"  = PAL_ON)) +
+  scale_color_manual(values = c("无球 xShot_off" = PAL_OFF, "有球 xShot_on" = PAL_ON)) +
   labs(
-    title = "回合起始区、战术形态、比分与对手防线的条件优势比 (OR)",
-    x = "单回合射门优势比 exp(γ) 与 95% CI（对数刻度）", y = NULL, color = NULL
+    title = "战术环境条件优势比",
+    subtitle = "exp(γ) 与 95% CI · 2015/16",
+    caption = SOURCE_SB,
+    x = "单回合射门优势比（对数刻度）", y = NULL, color = NULL
   ) +
   theme_book() +
-  theme(legend.position = "bottom", panel.grid.major.y = element_blank())
+  theme(panel.grid.major.y = element_blank())
 
-if (file.exists("output/figures/fig09_micro_xshot_mechanism.png")) {
-  unlink("output/figures/fig09_micro_xshot_mechanism.png")
+for (old_f in c("output/figures/fig09_micro_xshot_mechanism.png",
+                "output/figures/fig_supp02_micro_xshot_mechanism.png")) {
+  if (file.exists(old_f)) unlink(old_f)
 }
 if (file.exists("output/tables/03c_wyscout1718_decomposition.csv")) {
   unlink("output/tables/03c_wyscout1718_decomposition.csv")
 }
 
-save_cn_png_pair(
-  p9_left, p9_right, "output/figures/fig_supp02_micro_xshot_mechanism.png",
-  width = 14.8, height = 6.6, widths = c(0.95, 1.15),
-  main_title = "补充模块 B：微观回合级 xShot 逻辑回归机制解析（StatsBomb 2015/16 英/西/意/法 1,517 场）",
-  main_subtitle = "基准设定：中场三区发起 + 阵地战 + 平局 + 主场 + 英超 + 对手平均防守强度；完全不引入队友射门或禁区传球"
-)
+save_cn_png(p9_left,  "output/figures/fig_supp02a_micro_xshot_by_role.png")
+save_cn_png(p9_right, "output/figures/fig_supp02b_micro_xshot_context_or.png")
 
 # 计算在场同回合“其余进攻/中场队友”的防资源倾斜指标
 stint_ply <- att[, .(
@@ -297,7 +295,7 @@ saveRDS(micro_qualified, "cache/sb1516_micro_decomp.rds")
 cat(sprintf("    [3A] 已保存 03d / 03e 表、sb1516_micro_decomp.rds (n=%d) 与 fig09\n", nrow(micro_qualified)))
 
 # ------------------------------------------------------------------------------
-# 3B. StatsBomb 15/16 Carry 3/5/8 码敏感性校准与抢点难度微观画像
+# 3B. StatsBomb 15/16 Carry 3/5/8 码敏感性与 Understat 15/16 无球口径校准
 # ------------------------------------------------------------------------------
 sb <- readRDS("cache/sb1516_shots_enriched.rds")[!is_pen & !is_dfk & !is.na(statsbomb_xg)]
 
@@ -350,25 +348,8 @@ sens_tbl <- rbind(
              mean_diff = mean(cal_us$offball_xg_share - cal_us$us_offball_share))
 )
 
-sb[, is_off_main := !had_dribble_before & (first_time | is_rebound_5s | carry_dist <= MAIN_CARRY_YARDS)]
-micro_all <- sb[, .(
-  S_total  = .N,
-  S_off    = sum(is_off_main),
-  S_on     = sum(!is_off_main),
-  npxg_off = sum(statsbomb_xg[is_off_main]),
-  npxg_on  = sum(statsbomb_xg[!is_off_main]),
-  goals_np = sum(is_goal),
-  off_under_pressure_rate = mean(under_pressure[is_off_main], na.rm = TRUE),
-  off_mean_d_nearest_def  = mean(d_nearest_def[is_off_main], na.rm = TRUE),
-  off_mean_n_def_5y       = mean(n_def_5y[is_off_main], na.rm = TRUE),
-  off_first_time_rate     = mean(first_time[is_off_main], na.rm = TRUE),
-  off_rebound_5s_rate     = mean(is_rebound_5s[is_off_main], na.rm = TRUE),
-  off_header_rate         = mean(body_part[is_off_main] == "Head", na.rm = TRUE),
-  off_high_pass_rate      = mean(prev_pass_height[is_off_main] == "High Pass", na.rm = TRUE),
-  off_cross_rate          = mean(prev_pass_cross[is_off_main], na.rm = TRUE)
-), by = .(player_id, player_name, team_name, league)][S_total >= MIN_SB_SHOTS & S_off >= 15L]
-
-micro_all[, offball_share := npxg_off / (npxg_off + npxg_on)]
-fwrite(micro_all[order(-npxg_off)], "output/tables/03a_sb1516_micro_profile.csv", bom = TRUE)
 fwrite(sens_tbl, "output/tables/03b_threshold_sensitivity.csv", bom = TRUE)
+if (file.exists("output/tables/03a_sb1516_micro_profile.csv")) {
+  unlink("output/tables/03a_sb1516_micro_profile.csv")
+}
 cat("=== [Step 3 - 补充模块 B] 完成！ ===\n")

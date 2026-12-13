@@ -1,356 +1,440 @@
-# 如何科学衡量前锋的进球能力
+# 如何科学衡量前锋的终结能力
 
-> **阅读导引**：本文档采用“科普启发 + 统计学教材”的递进结构，系统梳理**指标痛点、模型推导与代码实现**，并按章节嵌排了全套 `220 dpi` 实证图表与数据表链接。各章保留的**“待补充｜我的实证观察与解读”**方框刻意留空，供结合图表数值与明细表独立填写个人观察与分析判断。
+> 一个球员的终结能力应该怎么科学度量？看他进多少球？看他进球的效率？怎么看效率呢？看什么效率？还可以看什么？我们在此项目中通过对 10 个赛季五大联赛科学的数据分析，得到了一套分析球员在运动战中对球队进球增量贡献的方法，并对几个主要球员进行了分析。
 
 ---
 
 ## 第 1 章｜应该看什么数据？
 
-评价一名射手时，最容易拿到的数据是“赛季总进球”和“射门转化率”。但如果直接拿这两个数字给球星排座次，结论往往会和球场直观打架。到底应该先清洗哪些干扰项、从哪类基础数据看起，本章通过同周期公开数据给出答案。
+评价前锋最常看的是“赛季总进球”和“射门转化率”，但这两个指标都容易与球场直觉打架。本章先说明需要清洗哪些干扰项。
 
 ### 1.1 总进球、每 90 分钟与非点球进球
 
-直接对比赛季总进球存在两处最直观的口径失真：
+直接比较总进球存在两处明显失真：
 
-1. **出场时间不等长**：打满全勤与频繁伤缺/替补上阵的前锋无法直接比总数，需先折算为每 90 分钟等效场次 $M_{90} = \text{出场总分钟数} / 90$。
-2. **点球权掩盖运动战创造**：点球平均命中率约 $76\%$–$79\%$，且第一主罚手往往取决于队内顺位而非球员当场自己创造出的机会。因此，衡量运动战产出的基本起点是**每 90 分钟非点球进球率**：
+1. **出场时间不等长**：全勤主力与伤缺/替补球员不能直接比总数，需折算为每 90 分钟等效场次 $M_{90} = \text{出场总分钟数} / 90$。
+2. **点球权掩盖运动战创造**：点球命中率约 $76\%$–$79\%$，主罚权往往取决于队内顺位而非当场创造力。因此，衡量运动战产出的基本起点是**每 90 分钟非点球进球率**：
 
-$$\text{npG}_{90} = \frac{G_{\text{np}}}{M_{90}} = \frac{G_{\text{总}} - G_{\text{点球}}}{\text{出场总分钟数} / 90}$$
+$$\text{npG}_{90} = \frac{G_{\text{np}}}{M_{90}}$$
 
-实证分析时还需剔除**直接任意球（DFK）与乌龙球**，并设置最低出场时间门槛（后文主分析取单季至少出场 `900` 分钟），以过滤极小样本带来的比率剧烈抖动。取 **2014/15–2020/21 连续 7 个完整联赛赛季**（`FBref` 五大联赛公开原表），剥离点球后的变化立竿见影：
+实证主线统一采用 **2014/15–2023/24 连续 10 个完整五大联赛赛季**，剔除点球、直接任意球（DFK）与乌龙球，射门与进球取自 `Understat`，出场时间取自 `FBref`。底层建模与散点背景均保留法甲数据；球星个案对比排除主要在法甲效力的姆巴佩和卡瓦尼，保留内马尔。
 
-| 球员（2014/15–2020/21 所属联赛队） | 出场（场次 / $M_{90}$） | 总进球 | 点球（进 / 罚） | 非点球进球 ($G_{\text{np}}$) | 总进球 / 90 | 非点球 / 90 ($\text{npG}_{90}$) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **梅西**（巴萨） | 243 场 / $228.3$ | 231 | $28 / 39$ | **203** | $1.01$ | **$0.89$** |
-| **C罗**（皇马 / 尤文） | 224 场 / $216.8$ | 215 | $48 / 60$ | **167** | $0.99$ | **$0.77$** |
-| **莱万多夫斯基**（拜仁） | 219 场 / $202.8$ | 203 | $30 / 33$ | **173** | $1.00$ | **$0.85$** |
-| **苏亚雷斯**（巴萨 / 马竞） | 223 场 / $204.4$ | 167 | $12 / 14$ | **155** | $0.82$ | **$0.76$** |
-| **凯恩**（热刺） | 231 场 / $218.1$ | 163 | $24 / 27$ | **139** | $0.75$ | **$0.64$** |
-| **内马尔**（巴萨 / 巴黎） | 167 场 / $158.1$ | 115 | $25 / 29$ | **90** | $0.73$ | **$0.57$** |
+下表为 8 位核心球星 10 季全出场原始汇总：
 
-不过，把点球一刀切掉也有一个小代价：有些前锋靠积极反越位冲击为球队赚到点球（`PKwon`），自己却并非点球手，这笔贡献会在第 3.3 节另行核查。
+| 球员（2014/15–2023/24 所属联赛） | 出场（场次 / $M_{90}$） |   总进球   |   点球（进 / 罚）   | 直接任意球（DFK） | 非点非任意球 ($G_{\text{np}}$) | 总进球 / 90 | $G_{\text{np}}$ / 90 ($\text{npG}_{90}$) |
+| :----------------------- | :---------------: | :-----: | :-----------: | :--------: | :----------------------: | :------: | :--------------------------------------: |
+| **哈兰德**（多特 / 曼城）         |  133 场 / $118.9$  |   125   |   $22 / 25$   |     0      |           103            |  $1.05$  |                **$0.87$**                |
+| **莱万多夫斯基**（拜仁 / 巴萨）      |  322 场 / $297.7$  | **280** |   $39 / 43$   |     4      |           237            |  $0.94$  |                **$0.80$**                |
+| **苏亚雷斯**（巴萨 / 马竞）        |  258 场 / $224.8$  |   179   |   $14 / 17$   |     2      |           163            |  $0.80$  |                **$0.73$**                |
+| **C罗**（皇马 / 尤文 / 曼联）     |  265 场 / $250.3$  |   234   | **$51 / 63$** |     6      |           177            |  $0.93$  |                **$0.71$**                |
+| **梅西**（巴萨 / 巴黎）          |  301 场 / $283.8$  |   253   |   $28 / 39$   |   **30**   |           195            |  $0.89$  |                **$0.69$**                |
+| **凯恩**（热刺 / 拜仁）          |  338 场 / $323.4$  |   246   |   $38 / 42$   |     2      |           206            |  $0.76$  |                **$0.64$**                |
+| **本泽马**（皇马）              |  280 场 / $243.7$  |   166   |   $25 / 30$   |     1      |           140            |  $0.68$  |                **$0.57$**                |
+| **内马尔**（巴萨 / 巴黎）         |  209 场 / $195.8$  |   140   |   $30 / 35$   |     7      |           103            |  $0.72$  |                **$0.53$**                |
+
+*(注：上表为全出场原始汇总；第 4 章起主分析设单季 $\ge 900$ 分钟门槛，自动滤掉 C罗 2022/23 曼联半季 520 分钟的 1 球 25 射，届时 C罗主面板为 $244.1\,M_{90}$、176 球、1,240 射、$\text{npG}_{90} = 0.72$，其余 7 位球星两处完全一致。)*
 
 ---
 
 ### 1.2 射门转化率
 
-剔除点球后，一个常见的效率指标是**非点球射门转化率**：
+只看每九十分钟运动战进球，可能会有以下问题：一个球员获得了大量的机会，他天生比别人更容易进球！所以我们还要衡量前锋将机会转化为进球的效率。
+
+剔除点球与直接任意球后，一个常见也容易想到的效率指标是**射门转化率**：
 
 $$\text{ConvRate} = \frac{G_{\text{np}}}{S_{\text{np}}}$$
 
-在完全相同的 **2014/15–2020/21 七个完整赛季**（`Understat` 逐射公开数据）中，六位射手的转化率呈现出与直觉相反的排序：
-
-| 球员（2014/15–2020/21，Understat） | 非点球射门 ($S_{\text{np}}$) | 非点球进球 ($G_{\text{np}}$) | 射门转化率 ($\text{ConvRate}$) |
+| 球员（2014/15–2023/24，Understat） | 非点非任意球射门 ($S_{\text{np}}$) | 非点非任意球进球 ($G_{\text{np}}$) | 射门转化率 ($\text{ConvRate}$) |
 | :--- | :---: | :---: | :---: |
-| **苏亚雷斯** | 734 | 156 | **$21.3\%$** |
-| **莱万多夫斯基** | 910 | 173 | **$19.0\%$** |
-| **梅西** | 1205 | 203 | **$16.8\%$** |
-| **凯恩** | 861 | 139 | **$16.1\%$** |
-| **内马尔** | 581 | 89 | **$15.3\%$** |
-| **C罗** | 1282 | 167 | **$13.0\%$** |
+| **哈兰德** | 424 | 103 | **$24.3\%$** |
+| **苏亚雷斯** | 750 | 163 | **$21.7\%$** |
+| **莱万多夫斯基** | 1249 | 237 | **$19.0\%$** |
+| **内马尔** | 575 | 103 | **$17.9\%$** |
+| **梅西** | 1103 | 195 | **$17.7\%$** |
+| **凯恩** | 1195 | 206 | **$17.2\%$** |
+| **本泽马** | 839 | 140 | **$16.7\%$** |
+| **C罗** | 1265 | 177 | **$14.0\%$** |
 
-*(注：因极少数界定球归属差异，Understat 与 FBref 在苏亚雷斯、内马尔 7 季累计非点球进球各差 1 球；后文全部建模均严格闭环于单一口径。)*
-
-问题出在分母 $S_{\text{np}}$ 把“小禁区推射空门”和“禁区外强行起脚远射”一律计为 `1`。越擅长把三成半机会抢成射门、或承担大量禁区外打门的球员，射门分母越大，转化率反而被不断摊薄。要公平评价每次射门，不能再把每脚射门等权计数，而必须估计“这脚射门本身有多大概率能进”——这就是 **预期进球 `xG`（Expected Goals）**。
-
----
-
-## 第 2 章｜通过逻辑回归自建 `xG` 模型
-
-商业数据网站虽然直接提供现成的 `xG`，但其底层特征与模型更新往往不透明，跨平台或跨时期容易出现口径漂移。为了把整条分析链完全置于公开、可解释的统计方法之下，我们不使用商业现成 `xG`，而是基于 **`Understat` 2014/15–2024/25 连续 11 个完整五大联赛赛季（剔除点球、直接任意球与乌龙球后共 $N = 470{,}044$ 脚射门）**，利用逻辑回归从零构建透明的自建模型 **`My_xG`**。
-
-### 2.1 模型原理与极大似然估计
-
-将第 $i$ 脚射门是否进球记为伯努利随机变量 $Y_i \in \{0, 1\}$，预期进球本质上是对条件概率 $\text{My\_xG}_i = \mathbb{P}(Y_i = 1 \mid \mathbf{x}_i)$ 的估计。为了使预测概率严格落在 $(0, 1)$ 内，采用 Logit 联结函数：
-
-$$\ln\!\left(\frac{\text{My\_xG}_i}{1 - \text{My\_xG}_i}\right) = \beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta} \quad \Longleftrightarrow \quad \text{My\_xG}_i = \sigma(\beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta}) = \frac{1}{1 + e^{-(\beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta})}}$$
-
-模型参数 $\boldsymbol{\theta} = (\beta_0, \boldsymbol{\beta})$ 通过**极大似然估计（MLE）**最大化全局对数似然函数求得：
-
-$$\hat{\boldsymbol{\theta}} = \arg\max_{\beta_0, \boldsymbol{\beta}} \sum_{i=1}^{N} \Big[\, y_i \ln \sigma(\beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta}) + (1 - y_i)\ln\big(1 - \sigma(\beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta})\big) \,\Big]$$
+转化率的问题在于分母把“小禁区推空门”和“禁区外远射”同等计为 `1`。越敢于在半机会或远距离起脚的球员，分母越大，转化率越被摊薄。要公平评价射门，必须先估计每一脚射门本身的进球概率——这就是 **预期进球 `xG`（Expected Goals）**。
 
 ---
 
-### 2.2 自建模型 `My_xG` 的具体形式
+## 第 2 章｜预期进球模型原理与自建 `My_xG` 对照
 
-对应脚本 [01_diagnose_xg_and_conversion.R](R/01_diagnose_xg_and_conversion.R) 与工具函数 [helpers.R](R/helpers.R)，主模型 `M5` 的对数几率表达式直接写为：
+商业平台虽提供现成 `xG`，但他们的算法黑箱（机器学习/深度学习模型）不透明。为了讲清 `xG` 的统计构造，我们在 2014/15–2023/24 完整 10 季 $N = 428{,}352$ 脚运动战射门上，用逻辑回归从零建出透明参考模型 **`My_xG`**，再与原生 `Understat xG` 逐脚对比，以确定后文主线口径。
 
-$$\ln\!\left(\frac{\text{My\_xG}_i}{1 - \text{My\_xG}_i}\right) = \beta_0 + s_5(d_i) + s_4(\theta_i) + \beta_{\text{head}}\mathbb{I}_{\text{head},i} + \beta_{\text{oth}}\mathbb{I}_{\text{oth},i} + \boldsymbol{\beta}_{\text{sit}}^\top \mathbf{I}_{\text{sit},i} + \gamma_1\,\mathbb{I}_{\text{head},i}\ln(1+d_i) + \gamma_2\,\ln(1+d_i)\theta_i + \gamma_3\,\mathbb{I}_{\text{head},i}\theta_i + \boldsymbol{\beta}_{\text{act}}^\top \mathbf{I}_{\text{act},i}$$
+### 2.1 模型形式与特征展开
 
-式子中各成分的含义与设置原因清晰明确：
-- **距离样条 $s_5(d_i)$ 与张角样条 $s_4(\theta_i)$**：由标准化坐标算得距球门中心距离 $d_i$（截尾至 $[0.5, 45]\text{ m}$）与两门柱张角 $\theta_i$（弧度，$[0.02, 2.80]$）。真实球场上 $4\text{ m}$ 退到 $9\text{ m}$ 进球率断崖式暴跌，而 $22\text{ m}$ 退到 $27\text{ m}$ 变化平缓，直接用直线项无法拟合；采用自然三次样条基函数（`splines::ns()`，距离 $df=5$、张角 $df=4$），既保留线性模型的透明度，又能画光滑的非线性衰减曲线。
-- **射门部位 $\mathbb{I}_{\text{head},i}, \mathbb{I}_{\text{oth},i}$ 与情境 $\mathbf{I}_{\text{sit},i}$**：区分头球、其他部位（相对脚射）以及运动战、角球、定位球配合三类公共情境。
-- **物理交互项 $\gamma_1\mathbb{I}_{\text{head},i}\ln(1+d_i)$ 等**：参考博主「写代码小猴子Tong」的 18 系数逻辑回归设计（距离 5 自由度样条 + 角度 4 自由度样条 + 头球 + 头球 $\times$ 对数距离 + 进攻方式 + 截距），脚射在 $16\text{ m}$ 依然很有威胁，而头球超过 $12\text{ m}$ 后进球率急剧归零；加上“头球 $\times$ 对数距离”等交互项，才能允许不同身体部位和张角随距离以不同速率衰减。
-- **前置动作 $\mathbf{I}_{\text{act},i}$**：利用 `Understat` 记录的 10 类归并前置动作（`Pass`、`Cross`、`Throughball`、`Chipped`、`Rebound` 补射、`TakeOn` 过人、`BallRecovery` 抢断、`Aerial` 争顶、`LayOff_HeadPass` 做球、`Other_None`），捕捉同样射门位置下不同来球方式（例如直塞单刀 vs 停球远射）的难度差异。
+记第 $i$ 脚射门是否进球为 $Y_i \in \{0, 1\}$，令 $p_i = \text{My\_xG}_i = \mathbb{P}(Y_i = 1 \mid \mathbf{x}_i)$，逻辑回归模型为：
 
-工程上，我们将 `M1`（仅线性几何）$\to$ `M2`（加部位情境）$\to$ `M3`（改用样条）$\to$ `M4a`（加头球 $\times$ 对数距离）$\to$ `M4b`（扩展交互项）$\to$ `M5`（加入前置动作）按 **11 折留一赛季交叉验证（LOSO-CV）** 逐级评估（预测第 $s$ 季时仅用其余 10 个赛季训练），避免任何样本内泄露。阶梯选型指标见 [01c_myxg_model_selection.csv](output/tables/01c_myxg_model_selection.csv)，`M5` 全参数估计见 [01d_myxg_coefficients_main.csv](output/tables/01d_myxg_coefficients_main.csv)：
+$$\ln\!\left(\frac{p_i}{1 - p_i}\right) = \beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta} \quad \Longleftrightarrow \quad p_i = \frac{1}{1 + e^{-(\beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta})}}$$
 
-![自建 My_xG 物理响应曲线与 11 季样本外校准图](output/figures/fig03_myxg_model_and_curves.png)
+参数 $\boldsymbol{\theta} = (\beta_0, \boldsymbol{\beta})$ 由极大似然估计（MLE）求得：
 
-> **[待补充｜我的实证观察与解读]**（参考 [01c_myxg_model_selection.csv](output/tables/01c_myxg_model_selection.csv) 与 `fig03`）
-> - 对比 `M1` 到 `M5` 的样本外 Log-Loss、BIC 与似然比检验，总结“样条平滑”“物理交互项”“前置动作”三步各自带来了多少提升？
-> - 观察 `fig03` 左图的距离衰减曲线与右图 20 等频分箱校准图，评估 `My_xG` 是否达到无偏校准。
+$$\hat{\boldsymbol{\theta}} = \arg\max_{\beta_0, \boldsymbol{\beta}} \sum_{i=1}^{N} \Big[\, y_i \ln p_i + (1 - y_i)\ln(1 - p_i) \,\Big]$$
 
----
+主参考模型 `M5` 的特征向量 $\mathbf{x}_i$ 展开为四组变量：
 
-### 2.3 `My_xG` 和商业 `xG` 对比
+- **几何非线性项**：距球门中心距离 $d_i$（截尾至 $[0.5, 45]\text{ m}$）的 7 自由度自然三次样条、两门柱张角 $\theta_i$（$[0.02, 2.80]$ 弧度）的 6 自由度自然三次样条，用于刻画近门急剧衰减、远射平缓变化的非线性形态。
+- **部位与情境**：头球、其他部位（以脚射为参照），以及角球、定位球配合（以常规运动战为参照）。
+- **头球衰减交互项**：头球分别与中心化对数距离 $\ln(1+d_i) - \ln 10.5$、中心化张角 $\theta_i - 0.65$ 的交互项，允许头球随距离比脚射更快衰减，同时避免与距离主项共线。
+- **前置动作**：`Understat` 归并后的 10 类来球方式（传球、传中、直塞、挑传、补射、过人、抢断、争顶、做球、其他），区分同位置下不同来球难度。
 
-为检验自建模型与商业黑箱模型之间的真实差异，脚本 [01b_myxg_vs_commercial_compare.R](R/01b_myxg_vs_commercial_compare.R) 在完全相同的 $470{,}044$ 脚射门上对比了**自建 `My_xG`（`M5` 11 折样本外）**与**商业原生 `Understat xG`**，脚本 [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) 进一步按射门距离和商业 `xG` 档位分桶拆解偏差原因：
+选型按 `M1`（线性几何）→ `M2`（加部位情境）→ `M3`（改样条）→ `M4a/M4b`（加头球交互）→ `M5`（加前置动作）做 **10 折留一赛季交叉验证（LOSO-CV）**，预测第 $s$ 季时仅用其余 9 季训练。选型与系数表见 [01c_myxg_model_selection.csv](output/tables/01c_myxg_model_selection.csv) 与 [01d_myxg_coefficients_main.csv](output/tables/01d_myxg_coefficients_main.csv)：
 
-![自建 My_xG 与商业 Understat xG 球员累计及 9 核心球星对比](output/figures/fig03b_myxg_vs_commercial_xg.png)
+![参考自建 My_xG 射门距离衰减曲线](output/figures/fig03a_myxg_distance_curves.png)
 
-![My_xG 与商业 Understat xG 差异机理分桶诊断](output/figures/compare_previous_commercial/prev_fig10_myxg_vs_comm_mechanism.png)
+![参考自建 My_xG 10 季样本外 20 分箱校准图](output/figures/fig03b_myxg_oof_calibration.png)
 
-- 配套明细：[01g_myxg_vs_commercial_metrics.csv](output/tables/01g_myxg_vs_commercial_metrics.csv)（逐脚指标）｜ [01h_myxg_vs_commercial_players.csv](output/tables/01h_myxg_vs_commercial_players.csv)（球员 11 季对照）
-
-> **[待补充｜我的实证观察与解读]**（参考 `fig03b`、`prev_fig10` 与 `01g` / `01h`）
-> - 总结两套模型在逐脚层面和球员累计层面的相关度与误差水平。
-> - 结合 `prev_fig10` 的距离分桶与概率分桶（提示：**缺失门将站位与防守人密度时，模型对“单刀/无人盯防良机”会向同位置均值回缩**），解释为什么在 `fig03b` 右图中多数顶级球星的 `My_xG` 看起来低于商业 `Understat xG`。
+- 沿 `M1` → `M5` 逐步加入射门部位与情境、距离/张角自然三次样条、头球衰减交互项及 10 类前置动作后，10 折样本外对数损失由 `0.2853` 稳步降至 `0.2681`，ROC-AUC 由 `0.7478` 升至 `0.7936`，BIC 从 `244,389` 降至 `229,945`（每步似然比检验均高度显著，$p \le 1.3\times 10^{-28}$）。
+- `fig03a` 显示脚射与头球均呈近门急降、远射平缓的非线性衰减，且头球随距离拉长衰减更快；`fig03b` 的 20 分箱点紧贴 45° 理想校准线，10 季样本外预测总进球与实际总进球之比达 `1.0003`（`42,954.3` vs `42,942`）。
 
 ---
 
-## 第 3 章｜`xG` 的缺陷
+### 2.2 `My_xG` 与原生 `Understat xG` 对比
 
-即便我们建出了完全透明且校准无偏的 `My_xG`，如果只把累计“实际进球减去预期进球”（$G_{\text{np}} - \text{My\_xG}$）当作衡量射手的终极标准，依然存在五个关键统计学盲区。
+在同一批 $428{,}352$ 脚射门上，比较参考 `My_xG`（`M5` 10 折样本外）与原生 `Understat xG` 的逐脚精度、球员累计估值及分距离/分概率校准（明细见 [01g](output/tables/01g_myxg_vs_commercial_metrics.csv) 与 [01h](output/tables/01h_myxg_vs_commercial_players.csv)）：
 
-### 3.1 二项抽样波动
+![球员 10 季累计：Understat 原生 xG vs 参考自建 My_xG](output/figures/fig03c_myxg_vs_understat_players.png)
 
-把每脚射门视作独立伯努利试验 $Y_i \sim \text{Bernoulli}(\text{My\_xG}_i)$，累计进球的期望和理论抽样方差分别为 $\mathbb{E}[G_{\text{np}}] = \sum \text{My\_xG}_i$、$\text{Var}(G_{\text{np}}) = \sum \text{My\_xG}_i(1 - \text{My\_xG}_i)$，标准化残差为：
+![8 位核心球星 10 季总量对照：实际进球 vs Understat xG vs 参考 My_xG](output/figures/fig03d_myxg_vs_understat_stars.png)
 
-$$Z = \frac{G_{\text{np}} - \sum_{i=1}^{S} \text{My\_xG}_i}{\sqrt{\sum_{i=1}^{S} \text{My\_xG}_i (1 - \text{My\_xG}_i)}}$$
+![按射门距离分组的校准对照：真实进球率 vs Understat xG vs My_xG](output/figures/fig03e_myxg_vs_understat_by_dist.png)
 
-只要射门总数有限，即使射手毫无超常终结能力，纯靠二项随机抽样也会产生明显的上下波动。图 `fig01` 在 11 季 `My_xG` 数据上绘制了理论 95% 置信漏斗带：
+![按原生 Understat xG 概率区间的校准对照](output/figures/fig03f_myxg_vs_understat_by_prob.png)
 
-![11 季自建 My_xG 非点球超额终结伯努利波动漏斗图](output/figures/fig01_conversion_funnel_myxg.png)
+> **主线口径**：`Understat` 原生 `xG` 完整覆盖 10 季且单脚区分度与对数损失更优，因此**第 3–5 章主线统一使用原生 `Understat xG`**；自建 `My_xG` 作为原理说明与后续稳健性对照保留。
 
-- 配套审计表：[01a_bernoulli_z_audit.csv](output/tables/01a_bernoulli_z_audit.csv)
-
-> **[待补充｜我的实证观察与解读]**（参考 `fig01` 与 `01a_bernoulli_z_audit.csv`）
-> - 观察单赛季与 11 季累计样本中 $|Z| > 1.96$ 的比例，识别哪些球星明显跳出了 95% 随机波动通道，哪些仍位于灰色置信带内部。
-
----
-
-### 3.2 脚法与门将扑救混同
-
-`xG` 只看起脚前的环境，而**射正后预期进球 `PSxG`（Post-Shot xG）** 在球离脚并结合球速与门框落点后重估扑救难度。令未射正或被封堵射门记 $\text{PSxG}_0 = 0$，可将终结差值拆成两段（在配备 `PSxG` 的 `FBref 2018–2025` 与 `FotMob` 欧战样本上检验）：
-
-$$G - \text{xG} \;=\; \underbrace{(\text{PSxG}_0 - \text{xG})}_{\text{前锋射门脚法与角度增值}} \;+\; \underbrace{(G - \text{PSxG}_0)}_{\text{对手门将扑救与运气}}$$
-
-![PSxG 前锋脚法增值 vs 门将扑救与运气拆解双拼图](output/figures/fig02_psxg_decomposition.png)
-
-- 配套方差表：[01b_psxg_decomposition.csv](output/tables/01b_psxg_decomposition.csv)
-
-> **[待补充｜我的实证观察与解读]**（参考 `fig02` 与 `01b_psxg_decomposition.csv`）
-> - 结合 `01b` 的方差占比，判断 $G - \text{xG}$ 的离散度中“前锋脚法”与“门将/运气”各占多少，并举例对比图上代表性球星。
+- 我们自建的 $\text{My\_xG}$ 整体上能够较好地拟合商业数据模型的 $\text{xG}$（球员 10 季累计相关 $r = 0.995$）。
+- 但在横坐标轴偏右侧，对这些累计预期进球高的球员的 $\text{xG}$ 存在系统性的低估（一部分源于原生 `Understat xG` 整体约 $+4.9\%$、禁区内约 $+7.7\%$ 的微幅高估，另一部分来自特征缺失）。
+- 因为**缺少射门时刻与球门间的封堵人数、门将位置、来球方向和高度等更精细的信息**（将在第 6 章分析），`My_xG` 无法区分同坐标下的“大空档单刀”与“密集封堵起脚”，往往更明显地低估高概率大机会较多的射手（如莱万、苏亚雷斯、凯恩、C罗）；因此，若直接用 $G - \text{My\_xG}$ 衡量把握机会能力，会人为抬高大机会射手的得分，反而相对低估常在密集防守下完成高难度破门的球员（如梅西）。
+- 相比商业 $\text{xG}$ 与真实进球率，自建 $\text{My\_xG}$ 在高概率区间（`0.30–1.0`）呈现出明显的**低估近门低难度大机会进球可能性**的特征。
 
 ---
 
-### 3.3 连击高估与造点遗漏
+## 第 3 章｜`xG` 的主要缺陷
 
-还有两处记账细节（汇总于 [01f_xg_blindspots.csv](output/tables/01f_xg_blindspots.csv)）：
-- **同回合连击高估**：同一进攻回合内连续补射 $m$ 脚最多只能进 1 球，直接累加可能使单回合总预期超过 $1$，需按概率并集 $1 - \prod_{j=1}^m (1 - \text{xG}_j)$ 核查。
-- **造点遗漏**：无球反越位造出点球（`PKwon`）却由队友主罚时，本人非点球期望记零，敏感性分析时可附列加回 $0.76 \times \text{PKwon}$。
+如果只用“实际进球减去预期进球”（$G_{\text{np}} - \text{xG}$）评价前锋，存在一个决定性的核心盲区，外加几项次要的统计局限。
+
+### 3.1 核心缺陷：忽略射门机会的创造
+
+C罗 10 季进了那么多运动战进球，但 $G - \text{xG}$ 只有 `+3.8`，相比他的 177 粒进球显得微不足道。那么难道换一个普通的射手，也能达到类似的效果，同样能进那么多球吗？这些球队是不是把太多资源浪费在了这些**吃饼前锋**身上？
+
+关键在于，**`xG` 只评价“已经起脚之后”的把握能力，却完全抹平了“能不能创造出这脚射门”**。
+
+从概率上看，`xG` 是以“**射门已经发生**”为既定前提的条件概率。当一名射手靠敏锐的无球跑位抢出原本不存在的射门，或靠个人持球摆脱撕出射门空间时，这脚多创造出来的机会会同时抬高实际进球期望和 `xG`——在差值 $G_{\text{np}} - \text{xG}$ 中，**多造机会（产量）的功劳被彻底抵消为零**。技巧高超、经验丰富的球员也可以通过调整触球部位、利用对抗优势压制防守队员、寻找更佳起脚空间等技巧，让自己获得更舒服、更优质的射门机会；此时 $\text{xG}$ 同样会随之提高，尽管这本是由球员自身能力换来的提升。
+
+因此，只看 $G_{\text{np}} - \text{xG}$ 会系统性低估高产抢点型与强单干型射手；而球队的最终目的是多进球，因此需要同时衡量“多造机会”和“把握机会”，这就必须进入第 4 章的 **`xxG`** 框架。
 
 ---
 
-### 3.4 **忽略射门机会的创造**
+### 3.2 其他问题与缺陷分析
 
-**前三条缺陷都还停留在“已经起脚之后”，但 `xG` 更致命的盲区在起脚之前：`xG` 是把“射门已经发生”当作既定前提的条件概率。** 一名射手靠精妙无球跑动抢出原本不存在的射门、或靠持球突破硬撕出射门空间时，这脚多出来的机会会让进球期望同时加进分母和分子——在 $G_{\text{np}} - \text{My\_xG}$ 里，这部分创造射门产量的功劳被彻底抵消为零。要同时衡量“多造机会（产量）”和“打进机会（效率）”，必须往下一步走，引入 **`xxG`**。
+除忽略机会创造外，单纯使用 $G_{\text{np}} - \text{xG}$ 还面临三项次级干扰：
+
+#### 1）二项抽样波动
+
+将每脚射门视作独立伯努利试验 $Y_i \sim \text{Bernoulli}(\text{xG}_i)$，标准化残差为：
+
+$$Z = \frac{G_{\text{np}} - \sum_{i=1}^{S} \text{xG}_i}{\sqrt{\sum_{i=1}^{S} \text{xG}_i (1 - \text{xG}_i)}}$$
+
+射门样本有限时，即便没有超常终结能力，纯随机抽样也会产生大幅波动（审计表见 [01a_bernoulli_z_audit.csv](output/tables/01a_bernoulli_z_audit.csv)）：
+
+![10 季原生 Understat xG 非点球超额终结伯努利波动漏斗图](output/figures/fig01_conversion_funnel_understat.png)
+
+
+- 多数球员仍在置信带之内。
+- 但是，孙兴慜、梅西、凯恩、格列兹曼落在了置信带的上方且有着较大的基数，我们有理由相信他们的射术超凡脱俗。除了格列兹曼有些意外，这也与我们的观感符合。
+- 通常被称作射术出类拔萃的球员却表现一般，C罗平平无奇，莱万、内马尔更是跌到了0以下。
+- 努涅斯因错失机会闻名，也在这张图上得到了充分体现，明显远离 0 且落到了置信带之外。
+
+#### 2）脚法与门将扑救混同
+
+`xG` 只看起脚前，而**射正后预期进球 `PSxG`** 结合球速与门框落点重估扑救难度。基于含 `PSxG` 的 `FBref 2018–2024`（7 季）与 `FotMob` 欧战样本，令未射正或被封堵射门 $\text{PSxG}_0 = 0$，可将终结差值拆为两段（方差表见 [01b_psxg_decomposition.csv](output/tables/01b_psxg_decomposition.csv)）：
+
+$$G - \text{xG} = \underbrace{(\text{PSxG}_0 - \text{xG})}_{\text{前锋脚法增值}} + \underbrace{(G - \text{PSxG}_0)}_{\text{门将扑救与运气}}$$
+
+![单季终结拆解分布：脚法增值 vs 门将/运气](output/figures/fig02a_psxg_season_dist.png)
+
+- 梅西展现了无与伦比的脚法，孙兴慜紧跟，两人拉出了无人区。
+- 对照之前的 $\text{G}-\text{xG}$，梅西相当倒霉，其射术更甚孙兴慜一筹，遭遇到的门将表现却是强于平均的。
+- 苏亚雷斯表现出类似梅西的特征，而凯恩脚法运气俱佳。
+
+![2018–2024 生涯累计对照：脚法增值 vs 门将/运气](output/figures/fig02b_psxg_career_scatter.png)
+
+
+- 与此同时，C罗、莱万在 2018–2024 窗口内确实是名副其实的“运气派”，脚法增值低于平均水准，更多得益于累计的门将/运气红利。
+
+#### 3）同回合连击高估与造点遗漏
+
+另有两处记账细节（汇总于 [01f_xg_blindspots.csv](output/tables/01f_xg_blindspots.csv)）：
+- **同回合连击**：同一回合连续补射 $m$ 脚最多进 1 球，直接相加可能超过 $1$，需按概率并集 $1 - \prod_{j=1}^m (1 - \text{xG}_j)$ 核查。
+- **造点遗漏**：无球反越位造出点球（`PKwon`）却由队友主罚时，非点球统计记零，敏感性分析可按约 $0.76 \times \text{PKwon}$ 估算。
 
 ---
 
 ## 第 4 章｜`xxG`
 
-要打破 `xG` “只看射门之后”的局限，必须为每位球员在同等球队环境和场上位置下建立一条“同条件联盟平均基准线”——即**预期射门次数 `xShots`** 与 **预期基准进球 `xxG`**，以此把高出平均线的真实净贡献干净地拆成产量与效率两部分。
+为了同时衡量“造机会”和“打进机会”，我们为每位球员在同等场上角色与比赛环境下估计联盟平均基线——**预期基准进球 `xxG`**，以此把超出平均线的净进球贡献干净拆解。
 
-### 4.1 代数分解与远射惩罚
+### 4.1 核心框架：`xxG` 与无球 / 有球 / 效率三分解
 
-设同条件基准的单脚平均射门质量为 $\bar{q}_0 = \text{xxG} / \text{xShots}$，球员实际单脚平均质量为 $\bar{q} = \text{My\_xG} / S$（$S=0$ 时取 $\bar{q}=\bar{q}_0$）。在产量超额 $\text{My\_xG} - \text{xxG} = S\bar{q} - \text{xShots}\,\bar{q}_0$ 中同时加上并减去交叉项 $S\bar{q}_0$，即可得到零误差的精确分解恒等式：
+按射门前最后一次动作，将 10 季全部运动战射门切分为两类（第 6.2 节与 `StatsBomb` 精确 `Carry <= 5 码` 规则交叉校准）：
+- **无球创造（`offball`）**：门前补射、空中争顶，或由队友传球、传中、直塞、挑传、做球直接喂出的射门；
+- **有球自创（`onball`）**：过人摆脱后起脚、抢断反击自创及无队友传球配合的自行起脚。
 
-$$G_{\text{np}} - \text{xxG} \;=\; \underbrace{\underbrace{(S - \text{xShots}) \cdot \bar{q}_0}_{\text{数量超额（多造出射门次数）}} \;+\; \underbrace{S \cdot (\bar{q} - \bar{q}_0)}_{\text{位置质量超额（射门选位溢价）}}}_{\text{机会产量贡献：}\text{My\_xG} - \text{xxG}} \;+\; \underbrace{(G_{\text{np}} - \text{My\_xG})}_{\text{射门把握贡献（效率端）}}$$
+对无球和有球分别估计同条件基准 $\text{xxG}_{\text{off}}$、$\text{xxG}_{\text{on}}$（合计 $\text{xxG} = \text{xxG}_{\text{off}} + \text{xxG}_{\text{on}}$），即得全篇核心三分解方程：
 
-这个拆法同时解决了“量纲统一”和“浪射刷分”两个痛点：所有项都统一折算成“净超额进球数”；一旦某球员用低质量远射硬刷射门次数 $S - \text{xShots}$，其 $\bar{q} \ll \bar{q}_0$ 会立刻使位置质量项 $S(\bar{q} - \bar{q}_0)$ 变成负向扣分。
+$$G_{\text{np}} - \text{xxG} = \underbrace{(\text{xG}_{\text{off}} - \text{xxG}_{\text{off}})}_{\text{I. 无球创造}} + \underbrace{(\text{xG}_{\text{on}} - \text{xxG}_{\text{on}})}_{\text{II. 有球自创}} + \underbrace{(G_{\text{np}} - \text{xG})}_{\text{III. 射门把握效率}}$$
 
----
-
-### 4.2 无球与有球三分解
-
-进一步把 `Understat 2014–2024` 全部 11 季非点球非直接任意球射门按前置动作拆分为两类（并在第 7.2 节与 `StatsBomb 15/16` 精确 `Carry <= 5 码` 口径交叉校准）：
-- **无球跑动/抢点 `offball`**：门前补射 `Rebound`、空中争顶 `Aerial`，或由队友传球/传中/直塞/挑传/做球直接喂出的射门；
-- **有球持球自创 `onball`**：过人摆脱后起脚 `TakeOn`、抢断反击自创 `BallRecovery` 及无队友传球配合的自行起脚。
-
-对无球与有球分别估计基线 $(\text{xShots}_m, \text{xxG}_m)$（$m \in \{\text{off}, \text{on}\}$），得到核心三分解总方程：
-
-$$G_{\text{np}} - \text{xxG}_{\text{总}} \;=\; \underbrace{(\text{My\_xG}_{\text{off}} - \text{xxG}_{\text{off}})}_{\text{I. 无球创造能力贡献}} \;+\; \underbrace{(\text{My\_xG}_{\text{on}} - \text{xxG}_{\text{on}})}_{\text{II. 有球自创能力贡献}} \;+\; \underbrace{(G_{\text{np}} - \text{My\_xG}_{\text{总}})}_{\text{III. 射门效率贡献}}$$
+前两项合计为**机会产量超额**（$\text{xG} - \text{xxG}$），第三项为**射门把握效率**（$G_{\text{np}} - \text{xG}$），三项严格相加等于球员相对同条件平均水平的净超额进球贡献。
 
 ---
 
-### 4.3 基准模型估计与队友对照
+### 4.2 比赛级 `xxG` 基准模型
 
-对应脚本 [00_prepare_cache.R](R/00_prepare_cache.R) 与 [02_xshot_and_goal_decomposition.R](R/02_xshot_and_goal_decomposition.R)，在将 11 季 `Understat` 自建 `My_xG` 与同期 `FBref` 基础面板（仅用出场分钟、位置、年龄、造点与球队控球率，**零商业 `xG`**）匹配得到 `10,543` 条合格球员-赛季样本后，通过**加权最小二乘（WLS，权重为 $M_{90,i}$）+ 留一俱乐部交叉验证**拟合每 90 分钟基准 $Y_{90,i} \in \{S_{\text{off},90}, S_{\text{on},90}, \text{My\_xG}_{\text{off},90}, \text{My\_xG}_{\text{on},90}\}$：
+主线在 2014/15–2023/24 五大联赛 `264,002` 次球员出场（覆盖全部 `18,083` 场常规赛、`9,538` 个合格人季及全部 19 位关注球星）上，分别对无球/有球 `xG`（及辅助用的无球/有球射门次数）拟合**对数联结准泊松模型（PPML）**：
 
-$$Y_{90,i} = \alpha_0 + \boldsymbol{\alpha}_{\text{pos}}^\top \mathbf{I}_{\text{pos},i} + \boldsymbol{\alpha}_{\text{comp}}^\top \mathbf{I}_{\text{comp},i} + \boldsymbol{\alpha}_{\text{yr}}^\top \mathbf{I}_{\text{yr},i} + \alpha_1\,\text{team\_Poss}_i + \alpha_2\,\text{team\_Poss}_i^2 + \alpha_3\,\text{team\_FW\_Share}_i + \alpha_4\,\text{opp\_My\_npxGA}_{90,i} + \varepsilon_i$$
+$$\ln \mu_{ij} = \ln\!\left(\frac{t_{ij}}{90}\right) + \mathbf{x}_{ij}^\top \boldsymbol{\beta} + \alpha_{c(ij)}, \qquad \mu_{ij} = \mathbb{E}[Y_{ij}]$$
 
-式子全部控制位于射门上游或外生层面的因素：**球员位置、联赛、赛季、球队控球率（含二次项）、队内正印前锋出场占比**（区分单/双前锋体系分流）以及**基于 `My_xG` 算出的同联赛留出本队对手场均失球预期**，刻意回避“禁区喂球传中”（防止减掉前锋自己跑出来的接应传球）和“队友射门数”（防止零和开火权内生性）。同时在回归外部计算同队同季其余进攻手人均超额射门 `teammates_att_S_excess_90`，检验是**协同做大蛋糕**还是**资源单极倾斜**（回归系数见 [02a_main11yr_wls_summary.csv](output/tables/02a_main11yr_wls_summary.csv)，全员结果见 [02_main11yr_player_decomposition.csv](output/tables/02_main11yr_player_decomposition.csv)）。
+其中 $Y_{ij}$ 为球员 $i$ 在第 $j$ 场的非点球产出，$t_{ij}$ 为出场分钟数，$\alpha_{c(ij)}$ 为 50 个联赛–赛季固定效应，参数由泊松拟极大似然估计求得：
+
+$$\hat{\boldsymbol{\theta}} = \arg\max_{\boldsymbol{\beta}, \boldsymbol{\alpha}} \sum_{i,j} \Big(\, Y_{ij}\ln \mu_{ij} - \mu_{ij} \,\Big)$$
+
+**为什么选用对数联结准泊松（PPML）？**
+
+1. **严格非负与乘性结构**：单场射门和 `xG` 天然非负且含大量零值。对数联结将预期产出写为 $\mu_{ij} = \frac{t_{ij}}{90}\exp(\mathbf{x}_{ij}^\top \boldsymbol{\beta} + \alpha_{c(ij)})$，既保证基准严格为正（不会出现负基准），也让位置、控球与对手防守按**比例缩放**共同作用——球队控球提升对中锋和后卫带来的增幅按各自基础射门量同比例放大，更符合足球机制。
+2. **自然处理出场时间暴露**：以 $\ln(t_{ij}/90)$ 作为偏置项直接对单场总量 $Y_{ij}$ 建模，避免先换算成“每 90 分钟速率”时替补短出场样本因分母极小导致速率暴涨与方差膨胀；同时其一阶条件保证全样本及各固定效应分组的预测总和严格贴合观测总和。
+3. **对连续非整数 `xG` 与异方差/过离散依然一致**：虽然 `xG` 是连续小数且存在离散度偏离（射门计数 $\phi > 1$、单场 `xG` $\phi < 1$），但泊松拟极大似然（PPML）只要求条件均值函数设定正确，无需数据服从整数泊松分布或满足“方差等于均值”，即可得到一致的参数与基准预测（推断标准误时再配合自由离散度与聚类稳健标准误）。
+
+特征向量 $\mathbf{x}_{ij}$ 展开为三组变量：
+
+- **首发战术角色（来自 `11footy` 赛前阵型）**：以中锋（CF）为参照的 6 项位置权重（边锋 WF、边前腰 WAM、前腰/影锋 AM、边中场 WM、中前卫/后腰 CM_DM、后卫 DEF）及双中锋首发指示变量。替补出场使用本人当季/历年首发角色份额（不再继承被换下球员的位置），也不引入赛季事后汇总的位置标签或替补虚拟变量，避免结果泄露与补时计时失真。
+- **逐场对阵背景**：主客场、本队与当场对手的中心化控球率，以及严格剔除当场（LMO）后的双方常规赛场均被射门数与单脚被射门 `xG`（取对数并中心化）。
+- **角色 × 控球交互项**：上述 6 项战术角色权重与本队中心化控球率的交互，允许高控球强队与低控球弱队对不同位置射门权重的差异化影响。
+
+**预测与汇总口径**：采用 **160 家俱乐部留一交叉验证（LOCO-CV）**，逐场样本外预测累加至赛季与十年累计，再以 `FBref` 出场时间换算为每 90 分钟指标；其余 87 个未链接 `11footy` 的低出场人季由同折赛季 PPML 补齐，保留主面板全部 `9,625` 人季。无球 `xG` 的样本外加权 $R^2$ 逐场约 `0.12`、汇总至赛季约 `0.68`——基准刻意只控制角色与球队环境，将球员个人造机会能力留作残差 $\text{xG} - \text{xxG}$。模型系数与样本外指标见 [02a_main10yr_ppml_summary.csv](output/tables/02a_main10yr_ppml_summary.csv)，全员结果见 [02_main10yr_player_decomposition.csv](output/tables/02_main10yr_player_decomposition.csv)。
 
 ---
 
-### 4.4 11 季实证图表
+### 4.3 辅助拆解：射门数量、选位质量与队友对照
 
-全套对比由 [06_player_case_comparison.R](R/06_player_case_comparison.R) 输出（全周期汇总表见 [06a_main11yr_stars_career_compare.csv](output/tables/06a_main11yr_stars_career_compare.csv)，逐季明细见 [06b_main11yr_stars_by_season.csv](output/tables/06b_main11yr_stars_by_season.csv)）。所有散点图统一标出 13 位关注球星（红点）及自动识别的 X/Y 正向极值点（绿菱形）。
+在 `xxG` 主线之外，借助同模型估计的预期射门数 $\text{xShots}$，可对机会产量 $\text{xG} - \text{xxG}$ 做一项辅助拆解，用来检验高产量究竟是“靠射门次数堆出来的”，还是“靠优质选位赢得的”。
+
+设基准单脚质量 $\bar{q}_0 = \text{xxG} / \text{xShots}$，球员实际单脚质量 $\bar{q} = \text{xG} / S$（$S = 0$ 时取 $\bar{q}_0$），则：
+
+$$\text{xG} - \text{xxG} = \underbrace{(S - \text{xShots})\bar{q}_0}_{\text{数量超额}} + \underbrace{S(\bar{q} - \bar{q}_0)}_{\text{选位质量溢价}}$$
+
+若球员通过低质量远射硬刷次数，$\bar{q} < \bar{q}_0$ 会使第二项变为负值，自动扣减“浪射水分”。此外，另计算同队同季其余锋线队友的人均超额射门，用于核查个人高产是否以挤压队友开火机会为代价。
+
+---
+
+### 4.4 10 季实证图表与锋线同侪标准分
+
+主分析散点背景取累计 $\ge 30\times 90$ 分钟的全位置球员，紫方块标出梅西、C罗与莱万，红点为其余关注球星，绿菱形为排除法甲主效力球员后的代表极值案例（含努涅斯）。球星汇总与逐季数据见 [06a_main10yr_stars_career_compare.csv](output/tables/06a_main10yr_stars_career_compare.csv) 与 [06b_main10yr_stars_by_season.csv](output/tables/06b_main10yr_stars_by_season.csv)。
 
 #### 产量与效率、无球与有球
 
-![11季统一总览：产量超额 vs 效率超额](output/figures/fig04_main11yr_volume_vs_efficiency.png)
+![10季完整总览：产量超额 vs 效率超额](output/figures/fig04_main10yr_volume_vs_efficiency.png)
 
-![11季机会来源：无球创造 vs 有球自创](output/figures/fig05_main11yr_offball_vs_onball.png)
+- C罗在机会增量（$\text{xG}-\text{xxG}$）方面展现了绝对的优势，尽管他的效率算不上优秀。但他综合（$\text{G}-\text{xxG}$）的产量提升仍是最优秀的球员。
+- 除了C罗，具有长期竞争力的优秀球员中，综合产量与效率后，对进球增量最优秀的球员里，哈兰德、梅西、贝尔处于同一梯队，且均为全能型（产量与效率均优）。
+- 相比基础数据的惊艳，莱万多夫斯基显得相对平庸。
+- 努涅斯再次展现了其糟糕的射术，尽管拥有仅次于C罗的机会增量，他对进球的综合增量却是小于0的，实在是令人惊叹。
 
-> **[待补充｜我的实证观察与解读]**（参考 `fig04`、`fig05` 与 `06a` 表）
-> - 结合 `fig04`，说明引入“产量超额”后如何区分高产驱动型、产量效率兼备型与高产低效型射手。
-> - 结合 `fig05`，对比 13 位球星与极值点在“无球创造”与“有球自创”双轴上的风格分化。
+![10季机会来源：无球创造 vs 有球自创](output/figures/fig05_main10yr_offball_vs_onball.png)
 
-#### 数量与位置质量、队友对照
+- 梅西显得与众不同，是少有的有球创造型球员，能够比普通球员创造更多的有球进球机会$\text{xG}_{\text{on}}$，同时有不错的无球增量。
+- C罗和梅西成为某种意义上的镜像，创造大量更多的$\text{xG}_{\text{off}}$，并保持不错的有球增量。
+- 莱万尽管拥有不错的无球及有球增量，但和他在基础进球数据上展现的能力相比，他在创造增量与把握机会方面显得都不是很理想。
 
-![11季数量超额 vs 位置质量超额](output/figures/fig06_main11yr_qty_vs_quality.png)
+#### 辅助视图：数量与选位质量、队友对照
 
-![11季防资源倾斜检验：个人 vs 其余锋线队友超额射门](output/figures/fig07_main11yr_usage_concentration.png)
+![10季数量超额 vs 位置质量超额](output/figures/fig06_main10yr_qty_vs_quality.png)
 
-> **[待补充｜我的实证观察与解读]**（参考 `fig06` 与 `fig07`）
-> - 从 `fig06` 找出靠数量支撑但选位质量偏低的代表，与靠高质选位溢价的代表。
-> - 从 `fig07` 的全样本斜率/相关系数与球星象限，分析个人高产是否伴随挤占队友开火机会。
+- C罗提升射门数量，主要是创造了大量平均质量水平的机会，也有可能是在获得更多好机会的同时伴随大量远射或强行起脚，使整体单脚位置质量归于普通甚至小幅低于 0。梅西、本泽马呈现出类似特征，但二者的射门数量增量都显著小于 C罗。与此同时，内马尔、哈兰德更善于创造高质量射门，尽管他们的射门数量增量贡献并不突出。边锋球员罗本出现在了射门质量最低的位置，这与他偏爱内切远射的风格密切相关，同时也受到他在分析窗口内样本量相对较少的影响。
+
+![10季防资源倾斜检验：个人 vs 其余锋线队友超额射门](output/figures/fig07_main10yr_usage_concentration.png)
+
+- C罗并没有表现出明显的“吸血”（占用大量队友机会）特征，他多个赛季的锋线队友本泽马、贝尔同样有着较高的超额射门；BBC（本泽马、贝尔、C罗）三名球员的超额射门整体高于 MSN（梅西、苏亚雷斯、内马尔），说明皇马、巴萨的前锋配置呈现出明显不同的建队思路，但都十分高效。皇马选择了体系下最能拉高射门产量的球员，通过扩大机会数量提升球队火力（C罗、本泽马的射门把握效率都相对一般）；巴萨 MSN 的射门数量增量相对克制，但更依赖梅西、苏亚雷斯的精湛射术（二者射门把握效率均十分突出）以及内马尔、苏亚雷斯的高质量选位（内马尔 10 季终结效率实际略低于 0，其贡献主要来自极高的单脚机会质量）。
+- 哈兰德则是较明显呈现“队友超额射门为负”特征的一位，但这或许与他所处球队的战术风格有较大关系：曼城时期球队战术高度依赖中锋终结，边锋以控球、传中与传切策应为主，开火权天然向中锋集中，而这一战术分工维度无法被本项目现有数据直接刻画；多特时期球队主打快速反击、终结高度依赖哈兰德的冲刺速度，同样会拉低其余锋线队友的超额射门。
 
 #### 核心球星对比与年度轨迹
 
-![9位核心球星11季全周期三分解对照](output/figures/fig08_main11yr_stars_decomp_bar.png)
+![8 位核心球星 10 季完整周期三分解对照](output/figures/fig08_main10yr_stars_decomp_bar.png)
 
-![9位核心球星11季逐年演化轨迹](output/figures/fig09_main11yr_stars_trajectory.png)
+- 按之前的拆解，将各位球星带来的进球增量进行拆解、比较，可以清晰地看到 C罗断层领先，综合产量与射术的超额贡献 $\text{G}-\text{xxG}$ 大幅超过 0.3，这得益于他大量的无球机会增量（其射术、有球增量都相对平庸）。哈兰德、梅西属于第二梯队，每 90 分钟超额贡献在 0.25 以上。其中梅西的有球增量、射术增量都是 8 人中最优秀的，而无球机会增量相对较少，这与他的球场位置和个人风格有关：作为组织核心（Playmaker），他参与最后一步抢点终结相对较少，主要在锋线身后的危险区持球创造威胁。而本泽马、莱万显得相对一般；其中莱万和初步基础数据得到的直观印象相比落差最大，是最有可能被基础数据高估的球员。
 
-> **[待补充｜我的实证观察与解读]**（参考 `fig08`、`fig09` 与 `06b_main11yr_stars_by_season.csv`）
-> - 结合 `fig08` 条形色块与右侧实值，归纳 9 位核心球星不同的能力构成模式。
-> - 借助 `fig09` 跨 11 季时间线，分析梅西、C罗等老牌球星从巅峰到 33 岁后的分解项演变，并与哈兰德、姆巴佩等新生代对照。
+![8 位核心球星 10 季逐年演化轨迹](output/figures/fig09_main10yr_stars_trajectory.png)
 
-#### 与商业 `xG` 旧口径对照
+- 稳定是梅罗与众不同的关键。梅罗尽管处在职业生涯的后期，在进球上的影响力仍是极其出众且稳定，多次在每 90 分钟总进球增量上超过 0.3，并且可以看到清晰的随年龄下降的趋势。
+- 梅西在法甲两个赛季的终结表现非常糟糕，尽管他保持了长期稳定的有球创造能力。
+- 梅西是唯一长期保持较明显有球机会增量的球员，尽管年龄增长，该项数据并未显著下滑；C罗射术长期一般，但无球机会增量长期处在独一档，末期下滑到和哈兰德同一级别。
+- 莱万、本泽马、凯恩三位顶级中锋（含金球奖与欧洲金靴得主）都存在表现极其优秀的赛季/阶段，与他们巅峰赛季的惊艳表现相符。
+- 莱万在 2020/21 赛季的射术与净增量贡献均达到个人峰值，无球与有球增量亦处于个人最高水平区间，与 2014/15 赛季的 C罗是 8 位球星中仅有的两位单季每 90 分钟净增量超过 0.7 的球员。
+- 2015/16 赛季的本泽马被严重低估。
+- 内马尔在法甲的数据相比西甲得到了大幅提升。
+- 哈兰德是极其优秀的终结者。这或许和他作为新生代球员、5 个赛季全在黄金年龄相关。
 
-为对比“11 季统一自建 `My_xG`”与“旧版 `FBref 2018–2025` 8 季商业 `Opta xG`”之间的差异，脚本 [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) 保留了旧版图集并生成并列对照图：
+#### 三项单独排名与长期锋线同侪标准分
 
-![旧版8季商业xG vs 新版11季自建My_xG 9大球星直接对照](output/figures/compare_previous_commercial/prev_fig09_side_by_side_old_vs_new_9stars.png)
+下面三张单图分别按无球创造、有球自创与射门把握效率排列 8 位核心球星，实线为零基准，虚线为主参照池 `front3_100` 均值，括号内为相对同侪均值的标准差倍数（$z$-score）：
 
-- 其余旧版对照图：[prev_fig04](output/figures/compare_previous_commercial/prev_fig04_fbref8yr_volume_vs_efficiency.png) ｜ [prev_fig05](output/figures/compare_previous_commercial/prev_fig05_fbref8yr_offball_vs_onball.png) ｜ [prev_fig06](output/figures/compare_previous_commercial/prev_fig06_fbref8yr_qty_vs_quality.png) ｜ [prev_fig07](output/figures/compare_previous_commercial/prev_fig07_fbref8yr_usage_concentration.png) ｜ [prev_fig08](output/figures/compare_previous_commercial/prev_fig08_fbref8yr_9stars_decomp_bar.png)
+![8 位核心球星的无球创造排名与长出场锋线同侪均值（front3_100，266 人）](output/figures/fig08b_main10yr_stars_offball_bar.png)
 
-> **[待补充｜我的实证观察与解读]**（参考 `prev_fig09`）
-> - 对比左右两栏，说明将时间窗口前移囊括 2014/15–2017/18 并换用自建 `My_xG` 后，对哪些球星的排序与三分解结构带来了显著修正。
+![8 位核心球星的有球自创排名与长出场锋线同侪均值（front3_100，266 人）](output/figures/fig08c_main10yr_stars_onball_bar.png)
+
+![8 位核心球星的射门把握效率排名与长出场锋线同侪均值（front3_100，266 人）](output/figures/fig08d_main10yr_stars_finishing_bar.png)
+
+![梅西 vs C罗四维标准分对比（front3_100，266 人）](output/figures/fig08e_main10yr_messi_ronaldo_zscores.png)
+
+![净进球贡献：梅西与 C罗在 266 名长期前场主力分布中的位置](output/figures/fig08f_main10yr_dist_net.png)
+
+![无球创造：梅西与 C罗在 266 名长期前场主力分布中的位置](output/figures/fig08g_main10yr_dist_offball.png)
+
+![有球自创：梅西与 C罗在 266 名长期前场主力分布中的位置](output/figures/fig08h_main10yr_dist_onball.png)
+
+![射门把握效率：梅西与 C罗在 266 名长期前场主力分布中的位置](output/figures/fig08i_main10yr_dist_finishing.png)
+
+个人标准分与排名的主参照池 **`front3_100`** 包含 **266 名长期前场主力**：2014/15–2023/24 累计出场 $\ge 100\times 90$ 分钟，且 `11footy` 逐场中锋、边锋与边前腰权重之和按分钟加权 $\ge 50\%$。等权口径下四项同侪均值依次为 **+0.0317、+0.0249、+0.0062、+0.0007**；C罗在 266 人中依次排第 **2、1、28、91** 名，梅西依次排第 **5、40、2、13** 名。
+
+下表汇总主参照及不同权重、出场门槛和位置范围的敏感性对照（完整数据见 [06e_main10yr_messi_ronaldo_zscores.csv](output/tables/06e_main10yr_messi_ronaldo_zscores.csv)）：
+
+| 参照池 | 人数 | C 罗标准分（净贡献 / 无球 / 有球 / 终结） | 梅西标准分（净贡献 / 无球 / 有球 / 终结） |
+| :--- | ---: | :--- | :--- |
+| **`front3_100`，球员等权（主参照）** | **266** | **+4.02 / +4.55 / +1.20 / +0.41** | **+2.61 / +1.04 / +2.93 / +1.88** |
+| `front3_100`，按出场时间加权 | 266 | +3.80 / +4.29 / +1.14 / +0.38 | +2.45 / +0.95 / +2.87 / +1.86 |
+| `front3_30`，锋线累计 $\ge 30\times 90$ 分钟 | 719 | +4.08 / +4.57 / +1.28 / +0.46 | +2.73 / +1.16 / +2.94 / +1.69 |
+| `all_100`，全位置累计 $\ge 100\times 90$ 分钟 | 672 | +5.30 / +6.01 / +1.87 / +0.55 | +3.58 / +1.69 / +4.11 / +2.52 |
+| `all_30`，全位置累计 $\ge 30\times 90$ 分钟 | 1,942 | +5.42 / +6.17 / +1.94 / +0.55 | +3.72 / +1.80 / +4.16 / +2.18 |
+
+- **为何限定锋线**：混入大量低射门中场会压低整体标准差（净贡献 SD 从 `0.0860` 降至 `0.0703`），人为抬高前锋标准分。
+- **为何剔除短期样本**：将门槛由 `30×90` 提至 `100×90` 可滤掉 1–2 季短样本高波动噪点（尤其平滑射门效率噪声，SD 从 `0.0593` 降至 `0.0497`）。
+- **结合经验排名阅读**：净贡献、无球与有球分布均右偏，标准分宜与经验排名及百分位一并解读。
 
 ---
 
-## 第 5 章｜禁区内与禁区外对比
+## 第 5 章｜结构检验与模型诊断
 
-仅看全场地累计指标容易掩盖射手的活动热区：禁区抢点型中锋与禁区外高频远射型前锋的转化率、机会质量与终结超额往往截然不同。在 [08_inside_vs_outside_box_analysis.R](R/08_inside_vs_outside_box_analysis.R) 中，按国际足联标准球场尺寸切分**禁区内**（大禁区 $x_m \ge 88.5\text{ m},\; |y_m - 34| \le 20.16\text{ m}$）与**禁区外**（并在附表中细拆小禁区 6 码区 / 大禁区其余 / 禁区外三区），对比区域分化以及两种 `xG` 在不同空间的差异：
+完成三分解后，本章从两个角度做收敛检验：各部分解释了多少总差距（及跨季与换队稳健性），以及核心模型的统计假设是否可靠。
 
-![禁区内 vs 禁区外射门频率与超额终结散点双拼](output/figures/fig11_box_split_scatter_pair.png)
+### 5.1 方差贡献分解、跨季重复性与转会不变性
 
-![9核心球星禁区内 vs 禁区外射门比例与终结超额对比](output/figures/fig12_box_split_9stars_compare.png)
-
-![分区域校对：禁区内 vs 禁区外实际进球、商业xG与自建My_xG](output/figures/fig13_box_split_myxg_vs_comm_by_zone.png)
-
-- 配套区域表：[08a_box_split_all_players.csv](output/tables/08a_box_split_all_players.csv)（全样本）｜ [08b_box_split_stars_13.csv](output/tables/08b_box_split_stars_13.csv)（13 球星）｜ [08c_three_zone_stars_9.csv](output/tables/08c_three_zone_stars_9.csv)（9 核心球星三分区）
-
-> **[待补充｜我的实证观察与解读]**（参考 `fig11`、`fig12`、`fig13` 与 `08a`–`08c`）
-> - 结合 `fig11` 与 `fig12`，归纳 9 位核心球星在“禁区内占比”“禁区内外转化率”及“禁区内外超额终结”上的典型分化。
-> - 结合 `fig13` 左右两栏，验证自建 `My_xG` 与商业 `xG` 的估值差距主要产生在禁区内还是禁区外，与第 2.3 节机理分析是否一致？
-
----
-
-## 第 6 章｜结构检验与观测边界
-
-完成三分解之后，还需从全局视角回答两个收束问题：三部分中究竟是谁主导了前锋之间的总进球差距？纯基于射门和触球的事件数据，其物理观测边界又停在哪里？
-
-### 6.1 方差贡献分解
-
-设净超额进球贡献总和为 $Y = X_1 + X_2 + X_3$（分别对应无球创造、有球自创与射门效率）。借助协方差展开恒等式 $\text{Var}(Y) = \sum_{k=1}^3 \text{Cov}(X_k, Y)$，在主分析 11 季与微观补充样本上同步计算三项各自的精确方差解释比例（详情见 [04_validation_and_reliability.R](R/04_validation_and_reliability.R) 与 [04_validation_summary.csv](output/tables/04_validation_summary.csv)）：
+设总净超额进球为 $Y = X_1 + X_2 + X_3$（依次为无球创造、有球自创、射门把握效率），利用协方差恒等式 $\text{Var}(Y) = \sum_{k=1}^3 \text{Cov}(X_k, Y)$ 计算三项精确方差占比：
 
 $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \sum_{k=1}^{3} w_k \equiv 1$$
 
-### 6.2 光学追踪边界检验
+同时在主面板中配对连续两季均出场 $\ge 900$ 分钟的球员（共 5,350 对，含 1,238 对跨俱乐部转会），检验各指标的跨季重复性与换队后对球队强弱/控球率变化的不变性（汇总见 [04_validation_summary.csv](output/tables/04_validation_summary.csv)）：
 
-传统事件流无法捕捉“通过无球跑动扯开防线但最终没接到球”的隐性贡献。在 [05_skillcorner_boundary_check.R](R/05_skillcorner_boundary_check.R) 中，利用 20 场配备 10Hz 光学追踪标签的 `SkillCorner` 数据（9,898 条 `off_ball_run`），将全部无球跑动划入 4 个互斥结局桶（形成射门、接到未射、传出未接、未获传球，见 [05_skillcorner_offball_boundary.csv](output/tables/05_skillcorner_offball_boundary.csv)）：
+![主分析与微观补充精确方差贡献分解对照](output/figures/fig10_variance_decomposition.png)
 
-![主分析与微观补充方差贡献对照 vs SkillCorner 光学追踪无球跑动边界](output/figures/fig10_variance_and_skillcorner_pair.png)
+- 无球创造能力和射门把握效率对进球增量的影响更大，并且无球创造能力相比射门把握效率差距并不大，因此只看 $\text{G}-\text{xG}$ 来衡量前锋的终结能力显然是不够合理的。
+- 有球创造能力解释力更弱，这和其难度有关，多数机会还是通过传球方式创造的，自行创造机会更加困难。
+- **跨季稳定与转会剥离检验**：在 5,350 对连续两季样本中，机会产量超额（$\text{xG} - \text{xxG}$）的跨季相关 $r = 0.510$（无球 $r = 0.490$、有球 $r = 0.254$），远高于射门把握效率（$r = 0.068$，相差约 7 倍），说明造机会能力比单季射术起伏稳定得多；在 1,238 对跨俱乐部转会样本中，原始 `xG/90` 显著随新东家场均积分变化而漂移（斜率 `+0.0608`，$p = 9.3\times 10^{-27}$），而扣除 `xxG` 后的机会产量与无球超额对球队强弱变化的斜率均落至统计零附近（`+0.0014`，$p = 0.80$；`+0.0037`，$p = 0.45$），表明基准有效剥离了球队环境红利。
 
-> **[待补充｜我的实证观察与解读]**（参考 `fig10`、`04_validation_summary.csv` 与 `05_skillcorner_offball_boundary.csv`）
-> - 从 `fig10` 左图比较无球创造、有球自创与射门效率各自解释了多少总方差，评估主分析与微观补充模型在驱动结构上是否一致。
-> - 从 `fig10` 右图定量指出纯事件数据漏掉了多大比例的无球跑动，哪类跑动子型最容易在纯射门统计中“隐身”。
+### 5.2 全流程模型假设检验与残差诊断
 
----
+全套模型诊断覆盖三条链路（明细见 [09a](output/tables/09a_ppml_oof_diagnostics.csv)、[09b](output/tables/09b_ppml_xg_source_corr.csv)、[09e](output/tables/09e_myxg_subgroup_calibration.csv)–[09i](output/tables/09i_myxg_cluster_se_and_gvif.csv)）：
 
-## 第 7 章｜补充实验
+- **比赛级 `PPML` 主模型体检**：在 264,002 次出场（160 队留一验证）上核查 `M2b_Pure` 的逐场与赛季 OOF 误差、总和校准比、角色 × 控球分组残差、离散度 $\phi$、广义方差膨胀因子（GVIF）、最大杠杆值与 Cook 距离，以及在同一模型上换用参考 `My_xG` 时的生涯排序一致性（见 [09a](output/tables/09a_ppml_oof_diagnostics.csv) 与 [09b](output/tables/09b_ppml_xg_source_corr.csv)）。
+- **`xG` 逻辑回归体检**：Pregibon 联结检验、Logit/Probit/Cloglog 跨季对照、Gelman-Hill 40 等频分箱残差、Dunn-Smyth 随机分位残差 Q-Q、10 季逐年校准漂移与亚群校准斜率、比赛/球员 CR1 聚类标准误、GVIF 与杠杆/Cook 距离（见 [09e](output/tables/09e_myxg_subgroup_calibration.csv) 与 [09g](output/tables/09g_myxg_full_assumptions.csv)–[09i](output/tables/09i_myxg_cluster_se_and_gvif.csv)）。
+- **微观补充模型与转会不变性**：核查补充实验 B 两部模型的二项过离散度与条件线性假设（见 [09f](output/tables/09f_micro_sb_diagnostics.csv)），并与 1,238 对跨俱乐部转会环境剥离检验互证（见 [04_validation_summary.csv](output/tables/04_validation_summary.csv)）。
 
-为保持主分析 11 季长周期口径的纯粹统一，下面两项基于 `StatsBomb 2015/16` 四大完整联赛（1,517 场）的精细验证统一置于补充实验，用于检验主框架在“防守空间信息”与“单回合战术背景”下的稳健性。
+![比赛级 PPML 主模型经典四联诊断图](output/figures/diagnostics/diag05_benchmark_classic_4panel.png)
 
-### 7.1 防守空间坐标消融
+![xG 跨季稳定性与亚群校准](output/figures/diagnostics/diag03_myxg_subgroup_calibration.png)
 
-在 `StatsBomb 15/16` 的 $35{,}739$ 脚非点球射门上执行 5 折匹配交叉验证，对比只用主模型同类特征的无防守坐标版 `SB_MainLike_NoDefCoords` 与额外加入 `freeze_frame` 空间变量（扇面封堵人数、2 码紧逼人数、最近防守人距离、门将位置、`first_time`、`under_pressure`）的满配版 `SB_Full_WithFreezeFrame`（数据见 [01e_suppA_sb_freezeframe_ablation.csv](output/tables/01e_suppA_sb_freezeframe_ablation.csv)）：
+![自建My_xG逻辑回归分箱残差与非线性误设消除](output/figures/diagnostics/diag04_myxg_binned_residuals_and_link.png)
 
-![补充实验A：StatsBomb 15/16 缺失防守坐标定量消融](output/figures/fig_supp01_freezeframe_ablation.png)
+![自建My_xG逻辑回归经典四联诊断图：Dunn-Smyth分位残差Q-Q、杠杆与GVIF](output/figures/diagnostics/diag06_myxg_classic_4panel.png)
 
-> **[待补充｜我的实证观察与解读]**（参考 `fig_supp01` 与 `01e_suppA_sb_freezeframe_ablation.csv`）
-> - 结合左图优势比与似然比检验，说明门将与防守封堵密度有多强；结合右图，说明缺失防守坐标对球员累计 `xG` 整体相关度影响有多大。
-
----
-
-### 7.2 微观回合级 `xShot` 与抢点画像
-
-在 `StatsBomb 15/16` 重建的 **295,560 个进攻回合与稳定阵容区间（`Stint`）** 上（脚本 [03_micro_statsbomb_and_wyscout.R](R/03_micro_statsbomb_and_wyscout.R)），依据 `Carry <= 5` 码（同步对比 $3/8$ 码敏感性并与 `Understat` 规则交叉校准，见 [03b_threshold_sensitivity.csv](output/tables/03b_threshold_sensitivity.csv)）精细界定无球/有球，再用两部逻辑回归 + 全期望公式控制**角色 $\times$ 阵型、回合起始三区、进攻形态、实时比分、主客场、联赛与对手防线**（[03e](output/tables/03e_sb1516_xshot_model_coefs.csv)、[03d](output/tables/03d_sb1516_possession_decomp.csv)、[06c](output/tables/06c_suppB_sb1516_stars_compare.csv)），并补充无球抢点难度画像（[03a](output/tables/03a_sb1516_micro_profile.csv)、[06d](output/tables/06d_suppB_sb1516_poaching_profile.csv)）：
-
-![补充实验B：微观回合级 xShot 机制解析](output/figures/fig_supp02_micro_xshot_mechanism.png)
-
-![补充实验B：微观产量vs效率散点与 6 核心球星三分解对照](output/figures/fig_supp03_micro_scatter_and_stars.png)
-
-![补充实验B：同场在场队友资源倾斜检验与无球抢点硬度画像](output/figures/fig_supp04_micro_teammate_and_poaching.png)
-
-> **[待补充｜我的实证观察与解读]**（参考 `fig_supp02`–`fig_supp04` 与 `03a`–`06d`）
-> - 结合 `fig_supp02`、`fig_supp03` 与 `fig_supp04`，确认在严格控住单回合环境与同场精准队友后，核心分解结论与防资源倾斜方向是否依然稳健，并简评 15/16 代表球星的无球抢点难度分化。
+- **比赛级 `PPML` 基准诊断（`diag05`、`09a`、`09b`）**：160 队留一验证下，四项基准模型的总预测与总观测之比均落在 `0.9991`–`0.9997`，角色 × 控球分组残差均接近零（`xxG_off_90` 最大组均偏误仅 `0.059`）；单场 `xG` 离散度 $\phi \in [0.35, 0.42]$、射门计数 $\phi \in [1.26, 1.36]$，印证了采用自由离散度准泊松的必要性。全部预测项的最大广义方差膨胀因子 `GVIF^(1/(2·Df))` 为 `1.82`–`2.12`（远低于经验警戒线 `5`），最大杠杆值 $\le 0.0041$、最大 Cook 距离 $\le 0.0021$，不存在强影响点主导回归；同模型换用自建参考 `My_xG` 后，1,928 名球员的生涯净贡献相关达 `r = 0.9891`（秩相关 $\rho = 0.9874$），无球与总产量相关均 $> 0.964$，核心排序不依赖单一商业 `xG` 口径。
+- **`xG` 逻辑回归与亚群校准诊断（`diag03`、`diag04`、`diag06`、`09e`、`09g`–`09i`）**：线性几何基准 `M2` 未通过 Pregibon 联结检验（$\gamma_2 = -0.0353$，$p = 3.6\times 10^{-28}$），仅 `42.5%` 的分箱残差落在 $\pm 2\,\text{SE}$ 内；升级至样条与交互项 `M5` 后，联结误设消失（$\gamma_2 = 0.0055$，$p = 0.088$），分箱残差达标率升至 `85.0%`，Dunn-Smyth 分位残差 Q-Q 紧贴标准正态（`KS D = 0.00055`），10 十分位期望校准误差 `ECE = 0.0018`、`MCE = 0.0034`，且 Logit 联结在 LOSO-CV 对数损失上优于 Probit 与 Cloglog。按赛季与亚群拆分看，`Understat xG` 区分度更高（AUC `0.8176` vs `0.7936`），但存在约 `+4.9%` 的总体高估（校准斜率 `0.936`）及近两季轻度向下漂移，而 `My_xG` 各联赛、部位与禁区内外校准斜率均贴近 `1.0`（`0.974`–`1.012`）；比赛与球员聚类稳健标准误相对朴素标准误的最大膨胀分别为 `1.18×` 与 `1.21×`，所有变量组 `GVIF^(1/(2·Df)) <= 3.76`（头球中心化交互项），样条自由度在 `(5,4)`、`(7,6)`、`(9,8)` 间对数损失变化仅约 `0.0003`，模型设定稳健。
+- **微观补充模型体检（`09f`）**：补充实验 B 第一阶段二项逻辑回归无明显过离散（Pearson $\chi^2 / \text{df} = 1.08$ / `1.04`）；第二阶段条件 `xG` 存在异方差（BP 检验 $p < 10^{-31}$）与右偏，但在 15/16 单季验证中仅用于条件均值预测与无偏加总，不改变微观对照结论。
 
 ---
 
-## 第 8 章｜数据处理日志、方法局限与代码索引
+## 第 6 章｜补充实验
 
-本章汇总真实数据清洗过程中遇到的工程难点与修复办法、留待本人作答的方法局限性反思提纲，以及本地全套数据与 R 脚本速查表。
+为保持主线 10 季口径纯粹，以下两项基于 `StatsBomb 2015/16` 四大完整联赛（1,517 场）的细粒度验证单列于本章，用于检验“防守空间信息缺失”与“单回合战术背景”的影响。
 
-### 8.1 数据清洗与排坑记录
+### 6.1 防守空间坐标消融
 
-1. **年份跨表字段名切换（`Understat`）**：2014–2021 赛季主客队标记存于 `h_a`，而 2022–2024 赛季变为 `home_away`；代码中合并提取并断言 0 缺失，确保 11 季归属连续完整。
-2. **补射未标助攻者导致误判（`Understat`）**：核查显示 `82.8%` 的 `Rebound` 补射未填写 `player_assisted`，若要求必须有助攻才算无球，会将大量门前补射误划为持球自创；已显式将 `Rebound` 与 `Aerial` 纳入 `offball`。
-3. **非等距比例坐标与跨库身份对齐**：`Understat` 的 `[0,1]` 坐标点球点位于 `X = 0.885`、大禁区线位于 `X = 0.83`，因此采用球场物理锚点分段线性映射到标准 $105\times 68\text{ m}$；同时通过 165 队名映射、避开 Windows 本地编码陷阱的 `stringi` ASCII 清洗与唯一 ID 校验（规避同名球员如两个 `Luis Suárez` 混淆），实现 `99.69%` 11 季射门对齐率。
-4. **半成品赛季与单队样本隔离**：自动剔除不完整开头赛季（`Understat 2025`、`FBref 2026`、`FotMob 2024/2025`），将仅含勒沃库森 34 场的 `StatsBomb 15/16` 德甲排除在全联赛横比外，并正确解析 `FBref` 2025 年 `"35-283"` 格式年龄字段。
+在 35,739 脚非点球射门上做 5 折交叉验证，对比对齐主模型特征的无防守坐标版与加入 `freeze_frame` 空间特征（封堵人数、2 码紧逼人数、最近防守人距离、门将位置、一脚抢射、受压迫）的满配版（数据见 [01e_suppA_sb_freezeframe_ablation.csv](output/tables/01e_suppA_sb_freezeframe_ablation.csv)）：
 
----
+![补充实验A：防守空间特征的条件优势比](output/figures/fig_supp01a_freezeframe_odds_ratio.png)
 
-### 8.2 方法局限与变量拓展
+![补充实验A：无防守帧 vs 满配防守帧球员累计 xG 对照](output/figures/fig_supp01b_freezeframe_player_xg.png)
 
-> **[待补充｜方法局限性的个人思考]**
-> - 从以下维度总结你自己对本研究局限性的思考：
->   1. **射门瞬间空间密度缺失**（主分析 11 季缺少门将站位与封堵人数带来的向均值回缩影响）；
->   2. **赛事覆盖边界**（正文未纳入缺出场分钟与梅罗巅峰期坐标的欧冠赛事，专注五大联赛 11 季）；
->   3. **团队战术与无球牵制盲区**（`SkillCorner` 揭示的未获传球无球跑动，以及教练战术指示差异）。
-
-> **[待补充｜如果再补充一些变量，你会选什么？给出理由]**
-> - 写出你最希望在未来数据条件允许时补充的 2–3 个变量及其统计理由（例如：门将位置与射门扇面封堵人数、贯穿全周期的 `PSxG`、接球瞬间相对最近后卫距离/速度差等）。
+- **防守空间特征的边际效应与精度增益（`fig_supp01a`、`01e`）**：在控制射门几何、部位与来球方式后，加入 `freeze_frame` 空间特征使 5 折样本外对数损失从 `0.2618` 降至 `0.2509`、AUC 从 `0.7962` 提至 `0.8180`，与商业官方 `statsbomb_xg` 的逐脚相关由 `0.816` 跃升至 `0.915`（似然比检验 $p = 6.3\times 10^{-169}$）。条件优势比显示，射门扇面内每多 1 名封堵球员，进球优势下降约 $40\%$（$\text{OR} = 0.602$，$p = 1.9\times 10^{-60}$）；最近防守人距离越远（$\text{OR} = 1.753$）或门将离门线越远（每多 1 码 $\text{OR} = 1.083$），进球概率显著上升；一脚直接抢射（$\text{OR} = 0.806$）与 2 码内紧逼人数（$\text{OR} = 0.870$）则显著压低命中率，而定性的“受压迫”标签在控制精确距离后不再显著（$p = 0.14$）。
+- **对球员累计 `xG` 与风格偏差的真实影响（`fig_supp01b`）**：汇总至球员级后，无防守坐标版与满配防守帧版累计 `xG` 的相关高达 `r = 0.9901`，说明缺失防守坐标并不会颠覆整体产量排序；但具体到个体风格仍存在方向性偏差——经常在禁区空档起脚的 C罗、苏亚雷斯、本泽马位于 45° 线上方（补齐防守帧后 `xG` 上修），而常在密集包夹下起脚的梅西、内马尔位于 45° 线下方（补齐防守帧后 `xG` 下修），直接印证了第 2.2 节关于无防守帧模型相对压缩高难度射手终结优势的判断。
 
 ---
 
-### 8.3 数据集与脚本总表
+### 6.2 微观回合级 `xShot` 与队友资源检验
 
-所有分析脚本基于本地 `R 4.6.1` 与公共函数库 [helpers.R](R/helpers.R)，本地 8 大数据源规模与字段全貌见 [DATA_MANUAL.md](DATA_MANUAL.md)：
+在重建的 **295,560 个进攻回合与稳定阵容区间（`Stint`）** 上，以 `Carry <= 5 码`（附 3/8 码敏感性，见 [03b](output/tables/03b_threshold_sensitivity.csv)）界定无球/有球，用两部逻辑回归控制**角色 × 阵型、回合起始三区、进攻形态、实时比分、主客场、联赛与对手防线**，复核微观三分解与同场队友挤出检验（明细见 [03d](output/tables/03d_sb1516_possession_decomp.csv) · [03e](output/tables/03e_sb1516_xshot_model_coefs.csv) · [06c](output/tables/06c_suppB_sb1516_stars_compare.csv)）：
+
+![补充实验B：角色 × 阵型对单回合射门期望的影响](output/figures/fig_supp02a_micro_xshot_by_role.png)
+
+![补充实验B：回合战术环境条件优势比](output/figures/fig_supp02b_micro_xshot_context_or.png)
+
+![补充实验B：微观回合级产量超额 vs 射门把握效率](output/figures/fig_supp03a_micro_volume_vs_efficiency.png)
+
+![补充实验B：6 位核心球星回合级三分解条形对照](output/figures/fig_supp03b_micro_stars_decomp_bar.png)
+
+![补充实验B：同场在场回合队友资源倾斜检验](output/figures/fig_supp04_micro_teammate_tilt.png)
+
+- **口径校准与回合战术机制（`03b`、`03e`、`fig_supp02a/b`）**：`StatsBomb` 内部对带球阈值变化高度稳健（3 码 vs 5 码 $r = 0.954$，5 码 vs 8 码 $r = 0.927$），与 `Understat` 统一规则在 2015/16 赛季的无球占比显著正相关（$r = 0.477$，$p = 2.7\times 10^{-16}$），差异主要源于 `Understat` 缺少接球后短途带球距离记录。回合级 `xShot` 显示，单前锋阵型中锋的每百回合预期射门显著高于双前锋（无球 $\text{OR} = 0.851$）及边锋/前腰；进攻起点位于进攻三区（无球 $\text{OR} = 1.93$）与快速反击（无球 $\text{OR} = 2.08$、有球 $\text{OR} = 5.60$）均大幅拉高单回合开火概率。
+- **微观三分解与主线互证（`04_validation_summary.csv`、`06c`、`fig_supp03a/b`）**：即便控制到每一回合的阵型、起始区域与实时比分，446 名球员的精确方差分解仍给出**无球创造 `36.7%`、有球自创 `10.0%`、射门把握 `53.3%`**，与主线 10 季结果（`42.3% / 10.0% / 47.7%`）高度一致。在 2015/16 赛季球星对比中，本泽马（每百回合净贡献 `+0.76`，无球 `+0.46`）与苏亚雷斯（`+0.74`，效率 `+0.40`）领跑，C罗（`+0.57`，无球 `+0.38`）与梅西（`+0.47`）稳居前列，从回合层面印证了前文“2015/16 赛季本泽马被严重低估”的观察。
+- **同场在场回合队友检验（`04_validation_summary.csv`、`fig_supp04`）**：限定为完全同一在场阵容区间（`Stint`）后，个人每百回合超额射门与同场其余进攻队友超额射门仍呈显著正相关（$r = 0.197$，$p = 2.8\times 10^{-5}$，斜率 `+0.432`），本泽马、贝尔、C罗与 MSN 均位于第一象限，再次排除顶级高产前锋主要靠“零和挤压队友开火权”刷出超额产量的质疑。
+
+---
+
+## 第 7 章｜数据处理日志、方法局限与代码索引
+
+### 7.1 数据清洗与排坑记录
+
+1. **主客队字段切换（`Understat`）**：2014–2021 赛季存于 `h_a`，2022–2023 赛季改为 `home_away`，合并清洗并校验 0 缺失。
+2. **补射无助攻者误判（`Understat`）**：`82.8%` 的 `Rebound` 补射未填 `player_assisted`，显式将 `Rebound` 与 `Aerial` 归入 `offball`，防止误计为有球自创。
+3. **非等距比例坐标与跨库对齐**：`Understat` 点球点在 `X = 0.885`、大禁区线在 `X = 0.83`，按物理锚点分段映射到标准 $105\times 68\text{ m}$；同时通过 165 队名映射、ASCII 名称规范化与唯一 ID 校验，避免同名球员（如两位 `Luis Suárez`）混淆。
+4. **半成品赛季隔离与 10 季统一**：剔除未完赛赛季（`Understat 2025`、`FBref 2026`、`FotMob 2024/2025`）及仅含前几轮的 `FBref 2024/25` 团队表，将第 1–5 章主分析锁定于 `2014/15–2023/24` 完整 10 季；排除仅含勒沃库森 34 场的 `StatsBomb 15/16` 德甲，并正确解析 `FBref` `"35-283"` 年龄格式。
+5. **11footy 常规赛三方对齐**：采用固定发行版 `11footy-2026-11-10`，筛选 2014–2023 常规赛（`stage IS NULL`）与 1–90 分钟出场记录，将 `4-4-1-1` / `3-5-1-1` 中的 `RCF` 归入 `AM`；经联赛、赛季、主客队及球员射门证据核对，命中 Understat 全部 `18,083` 场常规赛，形成 `264,002` 次出场与 `9,538` 个已链接人季。
+
+---
+
+### 7.2 方法局限与变量拓展
+
+- **数据问题：**
+  1. **数据精度不足**：受限于 `Understat` 等公开数据的详细程度，主线 `xxG` 模型只利用单场赛前阵容与对阵环境建模；更理想的方式是利用每个进攻回合的细粒度事件特征来预测预期射门与预期进球，从而做更精细的战术控制。
+  2. **覆盖边界**：时间窗口只覆盖 2014/15 赛季以来的五大联赛完整赛季，未纳入欧冠赛事及梅罗早年巅峰期的逐脚射门坐标。
+- **建模问题：**
+  1. **团队战术与无球牵制盲区**：仅通过双方场均被射门量/质与控球率等基础变量刻画球队风格，忽略了潜在的复杂技战术分工（如中锋单点终结倾向、无球拉扯带走防守人的隐性贡献），这部分差异仍需结合球场战术背景加以解读。
+
+**若未来数据条件允许，最优先补充的三类变量：**
+
+1. **贯穿全周期的射门瞬间防守空间帧（`Freeze-Frame` / 光学追踪坐标）**：补充实验 A 已证实，仅加入射门扇面封堵人数、最近防守人距离与门将离门线距离，即可将 `xG` 样本外 AUC 由 `0.796` 提至 `0.818`（$p = 6.3\times 10^{-169}$），并修正“密集封堵下高难度射手 vs 大空档吃饼射手”之间的系统性估值偏差。
+2. **全周期逐脚射正后预期进球（`PSxG`）与来球高度/球速**：当前 `PSxG` 仅覆盖 2018–2024 赛季且为汇总口径；补齐 10 季逐脚 `PSxG` 后，可将主线第三项 $G - \text{xG}$ 常规化拆解为“前锋脚法增值”与“门将扑救/运气”，有效降低单季终结效率的随机噪声。
+3. **事前外生的球队实力差与战术分工指标（如赛前 1X2 盘口隐含胜率差、进攻三区传中/渗透占比、防线压迫高度）**：既能在不引入被评价球员当季表现反向内生污染的前提下刻画球队综合强弱，也能把曼城“高度依赖中锋终结”或快速反击型球队等战术结构差异显式纳入 `xxG` 基准。
+
+---
+
+### 7.3 数据集与脚本总表
+
+全部分析脚本基于 `R 4.6.1` 与公共工具库 [helpers.R](R/helpers.R)，原始数据集字典见 [DATA_MANUAL.md](DATA_MANUAL.md)：
 
 | 脚本源码（点击打开） | 定位 | 核心方法与实现任务 | 主要输出表与图表 |
 | :--- | :---: | :--- | :--- |
-| [00_prepare_cache.R](R/00_prepare_cache.R) | 数据底座 | 11 季物理标定、`h_a`/`Rebound` 修复、FBref 11 季零黑盒基础对齐（`99.69%`） | `understat_shots_clean.rds`, `unified_11yr_panel.rds` |
-| [01_diagnose_xg_and_conversion.R](R/01_diagnose_xg_and_conversion.R) | 主线 + 补充A | 6 阶样条/交互 `My_xG` 选型（11 折 LOSO-CV）、11 季漏斗、`PSxG`、SB 防守帧消融 | `01a`–`01f.csv`, `fig01–03`, `fig_supp01` |
-| [01b_myxg_vs_commercial_compare.R](R/01b_myxg_vs_commercial_compare.R) | 商业对照 | 同样本对比 11 季样本外自建 `My_xG` 与商业 `Understat xG` | `01g`–`01h.csv`, `fig03b` |
-| [02_xshot_and_goal_decomposition.R](R/02_xshot_and_goal_decomposition.R) | 主线核心 | 11 季零商业 `xG` 上游供给 WLS（留一俱乐部 CV）、精确三分解（误差 $< 10^{-8}$） | `02`, `02a`, `unified_11yr_decomp_panel.rds` |
-| [03_micro_statsbomb_and_wyscout.R](R/03_micro_statsbomb_and_wyscout.R) | 补充 B | StatsBomb 15/16 单回合逻辑回归 `xShot` / `xxG`、Carry 3/5/8 敏感性 | `03a/b/d/e.csv`, `fig_supp02` |
-| [04_validation_and_reliability.R](R/04_validation_and_reliability.R) | 收束检验 | 主分析与微观精确协方差方差贡献分解（和恒为 1）、全局防倾斜审计 | `04_validation_summary.csv` |
-| [05_skillcorner_boundary_check.R](R/05_skillcorner_boundary_check.R) | 检验 + 补充C | SkillCorner 10Hz `off_ball_run` 四分类边界与框架收束对比图 | `05_skillcorner_offball_boundary.csv`, `fig10` |
-| [06_player_case_comparison.R](R/06_player_case_comparison.R) | 主图集 | 13 星/9 核 11 季全周期散点、对比条形与逐年演进轨迹 + 补充 B 附图 | `06a`–`06d.csv`, `fig04–09`, `fig_supp03–04` |
-| [07_compare_previous_commercial_plots.R](R/07_compare_previous_commercial_plots.R) | 方法对照 | 重绘旧版 8 季商业 `xG` 图集、新旧 9 星并列图与偏差分桶机理图 | `compare_previous_commercial/prev_fig04–10` |
-| [08_inside_vs_outside_box_analysis.R](R/08_inside_vs_outside_box_analysis.R) | 空间专题 | 禁区内 vs 禁区外及三分区拆解（射门结构、终结超额与两种 `xG` 分区校对） | `08a`–`08c.csv`, `fig11–13` |
+| [00_prepare_cache.R](R/00_prepare_cache.R) | 数据底座 | 坐标物理标定、`h_a`/`Rebound` 修复、FBref 基础对齐、自动提取 11footy 缓存 | `understat_shots_clean.rds`, `unified_11yr_panel.rds` |
+| [01_diagnose_xg_and_conversion.R](R/01_diagnose_xg_and_conversion.R) | 主线 + 补充A | 10 季原生 `xG` 漏斗、参考 `My_xG` (10 折 LOSO-CV)、`PSxG` 拆解、SB 防守帧消融 | `01a`–`01f.csv`, `fig01`, `fig02a/b`, `fig03a/b`, `fig_supp01a/b` |
+| [01b_myxg_vs_commercial_compare.R](R/01b_myxg_vs_commercial_compare.R) | 模型对照 | 同样本比较 10 季参考 `My_xG` 与原生 `Understat xG`，按距离和原生概率分组诊断 | `01g`–`01h.csv`, `fig03c`–`03f` |
+| [02_xshot_and_goal_decomposition.R](R/02_xshot_and_goal_decomposition.R) | 主线核心 | 三方逐场对齐、`M2b_Pure` 比赛级 PPML、160 队留一法、赛季汇总与精确三分解 | `02`, `02a_main10yr_ppml_summary.csv`, `match_10yr_panel.rds`, `unified_10yr_decomp_panel.rds` |
+| [03_micro_statsbomb_and_wyscout.R](R/03_micro_statsbomb_and_wyscout.R) | 补充 B | StatsBomb 15/16 单回合逻辑回归 `xShot` / `xxG`、Carry 3/5/8 敏感性 | `03b/d/e.csv`, `fig_supp02a/b` |
+| [04_validation_and_reliability.R](R/04_validation_and_reliability.R) | 收束检验 | 4A 精确协方差方差贡献分解、4B 全局防倾斜审计、4C 跨季重复性与 1,238 对转会不变性检验 | `04_validation_summary.csv`, `fig10` |
+| [06_player_case_comparison.R](R/06_player_case_comparison.R) | 主图集 | 10 季散点、8 位核心球星带圆形头像柱状对比、梅罗四维标准分与 4 张分布定位图、补充 B 独立单图 | `06a`–`06c`, `06e.csv`, `fig04–09`（含 `fig08b–08i`）, `fig_supp03a/b`, `fig_supp04` |
+| [09_model_diagnostics.R](R/09_model_diagnostics.R) | 模型体检 | 比赛级 PPML 160 队 LOCO-CV 诊断、双 xG 生涯排序、亚群校准与四联诊断图 | `09a/b/e/f.csv`, `diag03`, `diag05` |
+| [09b_myxg_full_diagnostics.R](R/09b_myxg_full_diagnostics.R) | 逻辑回归体检 | 双 `xG` Pregibon 检验、Logit/Probit/Cloglog、分箱残差、Dunn-Smyth Q-Q、CR1 与 GVIF | `09g`–`09i.csv`, `diag04`, `diag06` |
+| [run_all.R](run_all.R) | 一键复现 | 顺序执行上述 9 个分析与诊断脚本 | 全套表格与图表 |
+| [extract_11footy_matches.py](scripts/extract_11footy_matches.py) | SQLite 提取 | 提取常规赛、首发阵容和球员出场分钟 | `11footy_player_matches_10yr.csv`, `11footy_fixtures_10yr.csv` |
+| [fetch_player_avatars.py](scripts/fetch_player_avatars.py) | 肖像素材 | 拉取并裁切 8 位核心球星 Wikimedia Commons 开源圆形头像 | `assets/avatars/*.png`, [ATTRIBUTION.md](assets/avatars/ATTRIBUTION.md) |
+| [build_presentation.py](scripts/build_presentation.py) | 课程汇报 | 生成 18 页极简杂志风课程展示 PPT（自动调用 [render_ppt_scatters.R](scripts/render_ppt_scatters.R)） | [striker_evaluation_presentation.pptx](output/striker_evaluation_presentation.pptx) |

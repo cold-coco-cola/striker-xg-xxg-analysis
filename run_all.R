@@ -1,5 +1,5 @@
 # ==============================================================================
-# run_all.R —— 跨平台一键复现全部 R 分析流水线（R/00 -> R/08）
+# run_all.R —— 跨平台一键复现全部 R 分析与模型诊断流水线（R/00 -> R/09b）
 #
 # 用法：在项目根目录执行
 #   Rscript run_all.R
@@ -7,7 +7,7 @@
 
 req_pkgs <- c(
   "data.table", "dplyr", "tidyr", "splines", "jsonlite",
-  "ggplot2", "ggrepel", "scales", "stringi"
+  "ggplot2", "ggrepel", "scales", "stringi", "png"
 )
 missing_pkgs <- req_pkgs[!vapply(req_pkgs, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing_pkgs) > 0L) {
@@ -29,10 +29,9 @@ scripts_order <- c(
   "R/02_xshot_and_goal_decomposition.R",
   "R/03_micro_statsbomb_and_wyscout.R",
   "R/04_validation_and_reliability.R",
-  "R/05_skillcorner_boundary_check.R",
   "R/06_player_case_comparison.R",
-  "R/07_compare_previous_commercial_plots.R",
-  "R/08_inside_vs_outside_box_analysis.R"
+  "R/09_model_diagnostics.R",
+  "R/09b_myxg_full_diagnostics.R"
 )
 
 rscript_bin <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
@@ -48,4 +47,4 @@ for (i in seq_along(scripts_order)) {
   }
 }
 
-cat(sprintf("\n=== 全部 10 个脚本执行完成！总耗时 %.1f 秒 ===\n", proc.time()[3] - t_all))
+cat(sprintf("\n=== 全部 %d 个脚本执行完成！总耗时 %.1f 秒 ===\n", length(scripts_order), proc.time()[3] - t_all))

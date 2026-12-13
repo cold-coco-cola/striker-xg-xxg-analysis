@@ -6,12 +6,16 @@ cache/
 Class-Project.pdf
 PROJECT_PROPOSAL.md
 
-# R / Python / OS / Editor temporary files
+# R / Python / OS / Editor / Local AI workflow files
 .Rhistory
 .RData
 .Rproj.user/
+.obsidian/
+GEMINI.md
+.striker-*/
 *.part
 *.tmp
+~$*
 __pycache__/
 .DS_Store
 Thumbs.db
