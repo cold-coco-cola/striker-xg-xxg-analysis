@@ -96,14 +96,15 @@ def yahei_font() -> font_manager.FontProperties:
     return font_manager.FontProperties(fname=path)
 
 
-def render_formula(path: Path, equation: str, height: float, max_width: float) -> Path:
+def render_formula(path: Path, equation: str, height: float, max_width: float,
+                   *, font_size: float | None = None, color: str = INK) -> Path:
     pad = .035
     with plt.rc_context({"mathtext.fontset": "stix"}):
         fig = plt.figure(figsize=(max_width, height), dpi=FORMULA_DPI)
-        text = fig.text(0, 0, equation, va="baseline", color=f"#{INK}", fontsize=25)
+        text = fig.text(0, 0, equation, va="baseline", color=f"#{color}", fontsize=25)
         bounds = text.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
         scale = min((height - 2 * pad) / bounds.height, (max_width - 2 * pad) / bounds.width)
-        text.set_fontsize(25 * scale)
+        text.set_fontsize(25 * scale if font_size is None else min(25 * scale, font_size))
         fig.savefig(path, transparent=True, bbox_inches="tight", pad_inches=pad)
         plt.close(fig)
     return path
@@ -124,13 +125,14 @@ def render_decomposition(path: Path, chinese_font: font_manager.FontProperties) 
         widths = [parser.parse(term, dpi=72, prop=props).width / 72 for term, _, _ in terms]
         gap = 0.20
         total = sum(widths) + gap * (len(terms) - 1)
-        fig = plt.figure(figsize=(total, 1.13))
+        height = 1.21
+        fig = plt.figure(figsize=(total, height))
         ax = fig.add_axes((0, 0, 1, 1))
-        ax.set(xlim=(0, total), ylim=(0, 1.13))
+        ax.set(xlim=(0, total), ylim=(0, height))
         ax.set_axis_off()
         x = 0.0
         for (term, color, label), width in zip(terms, widths):
-            ax.text(x, 0.76, term, fontproperties=props, va="baseline", color=f"#{color}")
+            ax.text(x, .84, term, fontproperties=props, va="baseline", color=f"#{color}")
             if label:
                 left, center, right = x + 0.06, x + width / 2, x + width - 0.06
                 vertices = [
@@ -143,7 +145,8 @@ def render_decomposition(path: Path, chinese_font: font_manager.FontProperties) 
                 ]
                 cubic = [MplPath.CURVE4] * 3
                 codes = [MplPath.MOVETO, *cubic, MplPath.LINETO, *cubic, *cubic, MplPath.LINETO, *cubic]
-                ax.add_patch(PathPatch(MplPath(vertices, codes), facecolor="none", edgecolor=f"#{color}", lw=1.15))
+                ax.add_patch(PathPatch(MplPath([(vx, vy + .04) for vx, vy in vertices], codes),
+                                       facecolor="none", edgecolor=f"#{color}", lw=1.15))
                 ax.text(center, .12, label, fontproperties=chinese_font, fontsize=16, color=f"#{color}", ha="center")
             x += width + gap
         fig.savefig(path, dpi=FORMULA_DPI, transparent=True, bbox_inches="tight", pad_inches=.045)
@@ -265,7 +268,7 @@ class Slide:
     def text(self, value: str, x: float, y: float, width: float, height: float, size: float,
              *, color: str = INK, bold: bool = False, align: str = "l", anchor: str = "t",
              line_height: float | None = None, name: str = "Text", wrap: bool = True,
-             emphasis: str = "", url: str = "") -> None:
+             emphasis: str = "", url: str = "", fill: str | None = None) -> None:
         hyperlink = ""
         if url:
             self.links.append(("hyperlink", url))
@@ -278,7 +281,7 @@ class Slide:
         body = (f'<p:txBody><a:bodyPr wrap="{"square" if wrap else "none"}" anchor="{anchor}" '
                 'lIns="0" tIns="0" rIns="0" bIns="0"><a:noAutofit/></a:bodyPr>'
                 f'<a:lstStyle/>{paragraphs}</p:txBody>')
-        self.add_shape(name, x, y, width, height, body=body)
+        self.add_shape(name, x, y, width, height, fill=fill, body=body)
 
     def rich_text(self, lines: tuple[tuple[tuple[str, float, str, bool], ...], ...],
                   x: float, y: float, width: float, height: float,
@@ -315,7 +318,7 @@ class Slide:
     def player_table(self) -> None:
         widths = (3.00, 1.42, 1.32, 1.34, 1.18, 1.95, 1.76)
         rows = (("球员", "出场 M90", "总进球", "点球", "任意球", "非点球 G_np", "npG/90"), *PLAYER_TOTALS)
-        row_height = .477
+        row_height = .46
         table_rows = []
         for r, row in enumerate(rows):
             cells = []
@@ -329,8 +332,8 @@ class Slide:
                     border["B"] = solid(RULE)
                 borders = "".join(f'<a:ln{side} w="{emu(.009)}">{fill}</a:ln{side}>' for side, fill in border.items())
                 color = ON if c == 6 and r else (SLATE if r == 0 else INK)
-                size = 14 if r == 0 else 15
-                content = paragraph(value, size, color, r == 0 or c == 6, "l" if c == 0 else "r", 19)
+                size = 14.5 if r == 0 else 15.5
+                content = paragraph(value, size, color, r == 0 or c == 6, "l" if c == 0 else "r", 21)
                 cells.append(f'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{content}</a:txBody>'
                              f'<a:tcPr marL="{emu(.16)}" marR="{emu(.16)}" marT="0" marB="0" anchor="ctr">'
                              f'{borders}{solid(MIST if r == 0 else WHITE)}</a:tcPr></a:tc>')
@@ -339,7 +342,7 @@ class Slide:
         self.shapes.append(
             f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{len(self.shapes) + 2}" name="球员基础数据"/>'
             f'<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>'
-            f'{transform("p:xfrm", (W - sum(widths)) / 2, 1.36, sum(widths), row_height * len(rows))}'
+            f'{transform("p:xfrm", (W - sum(widths)) / 2, 1.22, sum(widths), row_height * len(rows))}'
             f'<a:graphic><a:graphicData uri="{TABLE_URI}"><a:tbl><a:tblPr/><a:tblGrid>{columns}</a:tblGrid>'
             f'{"".join(table_rows)}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>'
         )
@@ -450,15 +453,16 @@ def source_note(slide: Slide, sources: str = "understat.com") -> None:
 
 
 def panel(slide: Slide, x: float, y: float, width: float, height: float, color: str,
-          *, border: str = "left") -> None:
+          *, border: str = "left", accent_pt: float = 3) -> None:
     slide.add_shape("Panel", x, y, width, height, MIST)
-    rule_width, rule_height = (3 / 72, height) if border == "left" else (width, 3 / 72)
+    thickness = accent_pt / 72
+    rule_width, rule_height = (thickness, height) if border == "left" else (width, thickness)
     slide.add_shape("Panel accent", x, y, rule_width, rule_height, color)
 
 
 def bullet(slide: Slide, value: str, x: float, y: float, width: float, height: float,
            size: float, *, emphasis: str = "") -> None:
-    slide.text("•", x, y, .18, .29, size, color=SECONDARY)
+    slide.text("•", x, y, .18, .34, size, color=SECONDARY)
     slide.text(value, x + .24, y, width - .24, height, size, color=SLATE,
                line_height=size * 1.42, emphasis=emphasis)
 
@@ -470,8 +474,9 @@ def accent_line(slide: Slide, y: float) -> None:
 
 
 def place_formula(slide: Slide, temp: Path, name: str, equation: str,
-                  x: float, y: float, width: float, height: float, *, align: str = "center") -> None:
-    path = render_formula(temp / f"{name}.png", equation, height, width)
+                  x: float, y: float, width: float, height: float, *, align: str = "center",
+                  font_size: float | None = None, color: str = INK) -> None:
+    path = render_formula(temp / f"{name}.png", equation, height, width, font_size=font_size, color=color)
     slide.picture(path, x, y, width, height, align=align, alt=equation)
 
 
@@ -482,13 +487,13 @@ def hairline(slide: Slide, x: float, y: float, width: float, *, vertical: bool =
         slide.add_shape("Divider", x, y, width, .009, RULE)
 
 
-def banner_transition(slide: Slide, lead: str, main: str, arrow_target: str,
-                      *, accent: str = ON, y: float = 6.08) -> None:
-    panel(slide, MARGIN, y, CONTENT_W, .82, accent)
-    slide.text(lead, .82, y + .13, CONTENT_W - .48, .24, 12, color=SECONDARY)
+def banner_transition(slide: Slide, lead: str, main: str, arrow_target: str) -> None:
+    y = 5.78
+    panel(slide, MARGIN, y, CONTENT_W, 1.09, ON)
+    slide.text(lead, .82, y + .17, CONTENT_W - .48, .30, 15, color=SECONDARY, anchor="ctr")
     slide.rich_text(
-        (((main, 14, INK, True), (f"  → {arrow_target}", 14, accent, True)),),
-        .82, y + .42, CONTENT_W - .48, .28, anchor="ctr", line_height=19, name="Transition",
+        (((main, 17.5, INK, True), (f"  → {arrow_target}", 17.5, ON, True)),),
+        .82, y + .55, CONTENT_W - .48, .35, anchor="ctr", line_height=24, name="Transition",
     )
 
 
@@ -531,27 +536,27 @@ def conversion_chart(slide: Slide, temp: Path) -> None:
     origin, bar_scale = 2.58, .334  # inches per percentage point
     for tick in range(0, 26, 5):
         x = origin + tick * bar_scale
-        slide.add_shape("Gridline", x, 1.32, .008, 4.25, RULE)
-        slide.text(f"{tick}%", x - .28, 5.63, .56, .22, 10.5, color=SECONDARY, align="ctr")
+        slide.add_shape("Gridline", x, 1.24, .008, 3.97, RULE)
+        slide.text(f"{tick}%", x - .28, 5.25, .56, .23, 11, color=SECONDARY, align="ctr")
 
     for i, (name, avatar, shots, goals) in enumerate(CONVERSION):
         color = SPECIAL if avatar in ("lionel_messi", "cristiano_ronaldo") else SLATE
         percent = 100 * goals / shots
-        center = 1.61 + .524 * i
+        center = 1.49 + .496 * i
         path = temp / f"{avatar}.png"
         circle_avatar(AVATARS / path.name).save(path)
         slide.picture(path, .79, center - .205, .41, .41, alt=name)
-        slide.text(name, 1.34, center - .19, 1.12, .38, 14.5, color=color, anchor="ctr")
+        slide.text(name, 1.34, center - .19, 1.12, .38, 15, color=color, anchor="ctr")
         width = percent * bar_scale
         slide.add_shape(f"{name} conversion bar", origin, center - .132, width, .264, color)
-        slide.text(f"{percent:.1f}%（{shots} 射）", origin + width + .15, center - .18, 1.80, .36, 13.5,
-                   color=color, anchor="ctr", wrap=False)
+        slide.text(f"{percent:.1f}%（{shots} 射）", origin + width + .15, center - .18, 1.80, .36, 14.5,
+                   color=color, anchor="ctr", wrap=False, fill=WHITE, name="Conversion value")
 
 
 def expected_goals(deck: Deck, temp: Path) -> None:
     slide = deck.slide("预期进球（xG）", title_y=.26, title_width=4.8)
     slide.text("按射门位置、部位与来球方式，估计平均进球概率",
-               MARGIN, .94, 4.85, .30, 12.5, color=SECONDARY)
+               MARGIN, .94, 4.85, .32, 14, color=SECONDARY)
     place_formula(slide, temp, "xg-logit", r"$\ln\frac{p_i}{1 - p_i} = \beta_0 + \mathbf{x}_i^\top \boldsymbol{\beta}$",
                   MARGIN, 1.34, 4.55, .60, align="left")
     features = (
@@ -561,32 +566,33 @@ def expected_goals(deck: Deck, temp: Path) -> None:
         ("前置动作：", "10 类来球方式（传球 / 传中 / 直塞 / 补射 / 过人等）"),
     )
     for i, (lead, desc) in enumerate(features):
-        bullet(slide, desc, 5.75, .36 + i * .40, 7.00, .34, 13, emphasis=lead)
+        bullet(slide, desc, 5.75, .32 + i * .43, 7.00, .34, 14.5, emphasis=lead)
     slide.picture(temp / "fig03c.png", (W - 12.06) / 2, 2.26, 12.06, 4.64,
                   alt="Understat xG 与参考 My_xG 散点对照，框内标注逐脚和球员累计相关")
     source_note(slide)
 
     slide = deck.slide("xG 的缺陷")
-    panel(slide, MARGIN, 1.30, 4.84, 1.04, SPECIAL)
+    panel(slide, MARGIN, 1.30, 4.84, 1.08, SPECIAL)
     slide.rich_text(
-        ((("C罗 ", 14.5, SLATE, True), ("177 球", 19, INK, True), ("  ·  ", 16, SECONDARY, False), ("G − xG = +3.8", 19, SPECIAL, True)),),
-        .82, 1.44, 4.44, .38, anchor="ctr", name="CR7 paradox",
+        ((("C罗 ", 14.5, SLATE, True), ("177 球", 19.5, INK, True),
+          ("  ·  ", 16, SECONDARY, False), ("G − xG = +3.8", 19.5, SPECIAL, True)),),
+        .82, 1.46, 4.44, .40, anchor="ctr", line_height=26, name="CR7 paradox",
     )
-    slide.text("高产射手难道只是“吃饼”？", .82, 1.90, 4.40, .28, 12.5, color=SECONDARY)
+    slide.text("高产射手难道只是“吃饼”？", .82, 1.94, 4.40, .30, 14, color=SECONDARY)
     place_formula(slide, temp, "xg-conditional", r"$\mathrm{xG}_i = \mathbb{P}(Y_i = 1 \mid S_i = 1,\, \mathbf{x}_i)$",
                   MARGIN, 2.60, 4.76, .42, align="left")
-    slide.text("核心盲区｜忽略机会创造", MARGIN, 3.30, 4.80, .30, 14, bold=True)
+    slide.text("核心盲区｜忽略机会创造", MARGIN, 3.24, 4.84, .32, 16, bold=True)
     slide.text("xG 只看起脚之后；多造一脚射门同时抬高 G 与 xG，\n在差值中彻底抵消。",
-               MARGIN, 3.64, 4.80, .58, 13, color=SLATE, line_height=19.5)
-    slide.text("次要干扰", MARGIN, 4.40, 4.80, .28, 13.5, bold=True, color=SECONDARY)
+               MARGIN, 3.62, 4.84, .62, 14.5, color=SLATE, line_height=21, wrap=False)
+    slide.text("次要干扰", MARGIN, 4.42, 4.84, .30, 14.5, bold=True, color=SECONDARY)
     slide.text("样本有限时的二项抽样波动（右图 95% 置信带）；\n射门脚法与门将运气混同。",
-               MARGIN, 4.71, 4.80, .56, 12.5, color=SECONDARY, line_height=18.5)
-    panel(slide, MARGIN, 5.66, 4.84, .88, OFF)
+               MARGIN, 4.77, 4.84, .58, 13.5, color=SECONDARY, line_height=20)
+    panel(slide, MARGIN, 5.68, 4.84, .94, OFF)
     slide.rich_text(
-        ((("→ ", 13.5, OFF, True), ("建立同条件下的平均机会基准（xxG）", 13.5, INK, True)),),
-        .82, 5.80, 4.44, .28, name="xxG lead-in",
+        ((("→ ", 15.5, OFF, True), ("建立同条件下的平均机会基准（xxG）", 15.5, INK, True)),),
+        .82, 5.81, 4.44, .32, line_height=21, name="xxG lead-in",
     )
-    slide.text("才能单独度量“多创造了多少机会”", .82, 6.13, 4.44, .26, 12, color=SECONDARY)
+    slide.text("才能单独度量“多创造了多少机会”", .82, 6.19, 4.44, .30, 13.5, color=SECONDARY)
     slide.picture(temp / "fig01.png", 5.66, 1.05, 7.16, 5.70,
                   alt="累计超额终结与累计 xG 散点图，含 95% 随机带")
     source_note(slide)
@@ -594,18 +600,18 @@ def expected_goals(deck: Deck, temp: Path) -> None:
 
 def benchmark(deck: Deck, temp: Path, font: font_manager.FontProperties) -> None:
     slide = deck.slide("xxG 与三分解")
-    panel(slide, MARGIN, 1.18, CONTENT_W, .72, OFF)
+    panel(slide, MARGIN, 1.36, CONTENT_W, 1.00, OFF, accent_pt=6)
     slide.rich_text(
         (
-            (("什么是 xxG？  ", 13.5, OFF, True),
-             ("同等场上位置与比赛环境下，联盟平均球员的预期进球基准；用 ", 13.5, SLATE, False),
-             ("xG − xxG", 13.5, INK, True),
-             (" 即可测出多创造了多少机会。", 13.5, SLATE, False)),
+            (("什么是 xxG?  ", 18, OFF, True),
+             ("同等场上位置与比赛环境下，联盟平均球员的预期进球基准；", 18, SLATE, False)),
+            (("用 ", 18, SLATE, False), ("xG − xxG", 18, INK, True),
+             (" 即可测出多创造了多少机会。", 18, SLATE, False)),
         ),
-        .82, 1.32, CONTENT_W - .50, .44, anchor="ctr", line_height=20, name="xxG definition",
+        .82, 1.36, CONTENT_W - .48, 1.00, anchor="ctr", line_height=25, name="xxG definition",
     )
     formula = render_decomposition(temp / "xxg-decomposition.png", font)
-    slide.picture(formula, MARGIN, 2.22, CONTENT_W, 1.28,
+    slide.picture(formula, MARGIN, 2.76, CONTENT_W, 1.36,
                   alt="G_np − xxG = (xG_off − xxG_off) + (xG_on − xxG_on) + (G_np − xG)，即无球创造、有球自创和射门把握")
     cards = (
         (OFF, "I. 无球创造", "靠跑位抢出补射、争顶与接队友\n传球 / 传中 / 直塞直接起脚"),
@@ -616,40 +622,66 @@ def benchmark(deck: Deck, temp: Path, font: font_manager.FontProperties) -> None
     width = (CONTENT_W - 2 * gap) / 3
     for i, (color, heading, detail) in enumerate(cards):
         x = MARGIN + i * (width + gap)
-        panel(slide, x, 4.18, width, 2.06, color, border="top")
-        slide.text(heading, x + .24, 4.46, width - .48, .34, 16, bold=True, color=color, name="Panel heading")
-        slide.text(detail, x + .24, 4.96, width - .48, .92, 13.5, color=SLATE, line_height=21)
+        panel(slide, x, 4.66, width, 2.08, color, border="top")
+        slide.text(heading, x + .16, 4.93, width - .24, .40, 20, bold=True, color=color, name="Panel heading")
+        slide.text(detail, x + .16, 5.46, width - .24, .85, 16, color=SLATE, line_height=23, wrap=False)
 
     slide = deck.slide("基准模型：比赛级 PPML")
-    slide.text("如何估算同位置、同比赛环境下的平均基准 xxG？",
-               MARGIN, 1.14, CONTENT_W, .30, 13.5, color=SECONDARY)
-    equation = (r"$\ln \mu_{ij} = \ln\!\left(\frac{t_{ij}}{90}\right) + "
-                r"\mathbf{x}_{ij}^\top \boldsymbol{\beta} + \alpha_{c(ij)}$")
-    objective = (r"$\hat{\boldsymbol{\theta}} = \arg\max_{\boldsymbol{\beta},\boldsymbol{\alpha}} "
-                 r"\sum_{i,j}\left(Y_{ij}\ln\mu_{ij} - \mu_{ij}\right)$")
-    place_formula(slide, temp, "ppml-equation", equation, .72, 1.66, 5.70, .68)
-    place_formula(slide, temp, "ppml-objective", objective, 6.95, 1.64, 5.70, .72)
-    hairline(slide, W / 2, 2.86, 3.60, vertical=True)
+    card_gap = .26
+    card_width = (CONTENT_W - card_gap) / 2
+    right_card = MARGIN + card_width + card_gap
+    panel(slide, MARGIN, 1.18, card_width, 1.97, ON, border="top", accent_pt=2.5)
+    panel(slide, right_card, 1.18, card_width, 1.97, OFF, border="top", accent_pt=2.5)
+    slide.text("① 分别拟合无球 / 有球比赛级均值", .78, 1.36, card_width - .40, .32, 14,
+               color=ON, bold=True, name="PPML step 1")
+    slide.text("② 拟极大似然估计 → 累加得到 xxG", right_card + .20, 1.36, card_width - .40, .32, 14,
+               color=OFF, bold=True, name="PPML step 2")
+    equation = (r"$\ln \mu_{ij}^{(k)} = \ln\!\left(\frac{t_{ij}}{90}\right) + "
+                r"\mathbf{x}_{ij}^\top \boldsymbol{\beta}^{(k)} + \alpha_{c(ij)}^{(k)},"
+                r"\quad k \in \{\mathrm{off},\, \mathrm{on}\}$")
+    response = (r"$Y_{ij}^{(\mathrm{off})} = \mathrm{xG}_{\mathrm{off},ij},"
+                r"\quad Y_{ij}^{(\mathrm{on})} = \mathrm{xG}_{\mathrm{on},ij},"
+                r"\quad \mu_{ij}^{(k)} = \mathbb{E}[Y_{ij}^{(k)}]$")
+    objective = (r"$\hat{\boldsymbol{\theta}}^{(k)} = \arg\max_{\boldsymbol{\beta},\boldsymbol{\alpha}} "
+                 r"\sum_{i,j}\!\left(Y_{ij}^{(k)}\ln\mu_{ij}^{(k)} - \mu_{ij}^{(k)}\right)$")
+    prediction = (r"$\mathrm{xxG}_{ij}^{(k)} = \hat{\mu}_{ij}^{(k)},"
+                  r"\qquad \mathrm{xxG}_{i} = \sum_{j}\!\left(\hat{\mu}_{ij}^{(\mathrm{off})}"
+                  r" + \hat{\mu}_{ij}^{(\mathrm{on})}\right)$")
+    place_formula(slide, temp, "ppml-equation", equation, .76, 1.76, card_width - .36, .63)
+    place_formula(slide, temp, "ppml-objective", objective, right_card + .18, 1.76, card_width - .36, .63)
+    subline_y = 2.47
+    response_x = 1.65
+    slide.text("拟合对象:", .76, subline_y + .02, .87, .36, 14, anchor="ctr", wrap=False)
+    for name, subline, x, width, align, color in (
+        ("ppml-response", response, response_x, MARGIN + card_width - response_x - .16, "left", INK),
+        ("ppml-xxg", prediction, right_card, card_width, "center", OFF),
+    ):
+        path = render_formula(temp / f"{name}.png", subline, .63, width, font_size=18, color=color)
+        # Use the rendered height to preserve the shared formula font size.
+        with Image.open(path) as image:
+            height = image.height / FORMULA_DPI
+        slide.picture(path, x, subline_y, width, height, align=align, alt=subline)
+    hairline(slide, W / 2, 3.48, 3.22, vertical=True)
     slide.rich_text(
-        ((("模型输入与验证   ", 16, INK, True), ("264,002 次出场 · 18,083 场", 12.5, SECONDARY, False)),),
-        MARGIN, 2.84, 5.95, .38, anchor="ctr", name="Left heading",
+        ((("模型输入与验证   ", 18, INK, True), ("264,002 次出场 · 18,083 场", 13, SECONDARY, False)),),
+        MARGIN, 3.48, 5.95, .42, anchor="ctr", line_height=24, name="Left heading",
     )
-    slide.text("为何选用 PPML", 6.96, 2.84, 5.79, .38, 16, bold=True, anchor="ctr", name="Right heading")
+    slide.text("为何选用 PPML", 6.96, 3.48, 5.79, .42, 18, bold=True, anchor="ctr", name="Right heading")
     model_inputs = (
         ("首发角色：", "赛前 6 位置权重 + 阵型（替补取个人常态）"),
-        ("逐场环境：", "主客场、双方控球、剔除当场（LMO）被射门量质"),
-        ("交互与固定效应：", "角色 × 控球等交互 + 联赛赛季固定效应"),
-        ("留一验证：", "160 家俱乐部 LOCO-CV，样本外累加至赛季与 10 季"),
+        ("逐场环境：", "主客场、双方控球、LMO 被射门量质"),
+        ("交互与固定效应：", "角色 × 控球等交互 + 联赛赛季 FE"),
+        ("留一验证：", "160 家俱乐部 LOCO-CV 样本外累加"),
     )
     rationale = (
         ("非负乘性：", "控球提升按各位置基础射门量同比例放大"),
-        ("暴露偏置 ln(t/90)：", "防短出场速率方差爆炸，分组总和无偏"),
-        ("拟似然一致：", "连续 xG 与自由离散度（φ ≠ 1）下依然一致"),
+        ("暴露偏置 ln(t/90)：", "防短出场速率方差爆炸，分组无偏"),
+        ("拟似然一致：", "连续 xG 与自由离散度（φ ≠ 1）下仍一致"),
     )
-    for (lead, desc), y in zip(model_inputs, (3.48, 4.24, 5.00, 5.76)):
-        bullet(slide, desc, MARGIN, y, 5.82, .64, 14, emphasis=lead)
-    for (lead, desc), y in zip(rationale, (3.48, 4.44, 5.40)):
-        bullet(slide, desc, 6.96, y, 5.79, .76, 14, emphasis=lead)
+    for i, (lead, desc) in enumerate(model_inputs):
+        bullet(slide, desc, MARGIN, 4.04 + i * .70, 5.82, .62, 15, emphasis=lead)
+    for i, (lead, desc) in enumerate(rationale):
+        bullet(slide, desc, 6.96, 4.04 + i * .87, 5.79, .70, 15, emphasis=lead)
 
 
 def results(deck: Deck, temp: Path) -> None:
@@ -661,34 +693,35 @@ def results(deck: Deck, temp: Path) -> None:
 
 def summary(deck: Deck) -> None:
     slide = deck.slide("总结与局限")
-    slide.text("核心结论", MARGIN, 1.28, 6.65, .36, 16.5, bold=True, name="Panel heading")
-    hairline(slide, 7.62, 1.28, 3.48, vertical=True)
-    slide.text("方法局限", 7.90, 1.28, 4.85, .36, 16.5, bold=True, name="Panel heading")
+    slide.text("核心结论", MARGIN, 1.28, 5.91, .40, 20, bold=True, name="Panel heading")
+    hairline(slide, 6.68, 1.28, 3.78, vertical=True)
+    slide.text("方法局限", 6.96, 1.28, 5.78, .40, 20, bold=True, name="Panel heading")
     points = (
-        (FIN, "只看 G − xG 会丢失近一半真实进球差异（无球方差占比 42.3%），\n且混入大量随机波动与门将运气。"),
-        (ON, "比赛级 PPML 基准有效剥离球队红利（1,238 对转会斜率 p = 0.80），\n让造机会与抓机会能力都能被刻画。"),
-        (OFF, "梅罗站在长期锋线分布极值端却呈镜像路径\n（C罗无球 +4.55 SD、梅西有球 +2.93 SD）。"),
+        (FIN, "只看 G − xG 会丢失真实进球差异，\n且混入大量随机波动与门将运气。"),
+        (ON, "比赛级 PPML 基准让造机会\n与抓机会能力都能被刻画。"),
+        (OFF, "梅罗站在长期锋线分布极值端却呈镜像路径。\n是不同类型的终结能力都极其优秀的球员。"),
     )
     limitations = (
-        ("防守空间盲区：", "缺少全周期射门瞬间封堵人数\n与门将站位坐标"),
-        ("终结拆解边界：", "缺少全周期逐脚 PSxG，\n难以完全剥离门将扑救运气"),
-        ("战术分工粒度：", "仅以场均被射门量/质与控球刻画，\n未细化至单回合战术与无球牵制"),
+        ("数据精度不足：", "主线仅用单场阵容与环境，缺少逐进攻回合的细粒度事件特征"),
+        ("样本覆盖不足：", "仅覆盖 2014/15 起五大联赛，未纳入欧冠与梅罗早年巅峰期"),
+        ("战术分工粒度：", "仅以控球与被射门刻画风格，难反映单点终结倾向与球队详细战术风格的影响"),
     )
     for i, ((color, value), (emphasis, detail)) in enumerate(zip(points, limitations), start=1):
-        y = 1.92 + (i - 1) * .96
-        slide.add_shape("Conclusion number background", MARGIN, y + .02, .34, .34, MIST, geometry="ellipse")
-        slide.text(str(i), MARGIN, y + .02, .34, .34, 13, bold=True, color=color, align="ctr", anchor="ctr")
-        slide.text(value, 1.08, y, 6.42, .80, 13.5, line_height=20.5)
-        bullet(slide, detail, 7.90, y, 4.85, .82, 13.5, emphasis=emphasis)
-    panel(slide, MARGIN, 5.20, CONTENT_W, 1.22, SPECIAL)
-    slide.text("延伸视角", .82, 5.34, 2.00, .26, 12.5, bold=True, color=SPECIAL)
+        y = 1.94 + (i - 1) * 1.04
+        circle = (MARGIN, y, .42, .42)
+        slide.add_shape("Conclusion number background", *circle, MIST, geometry="ellipse")
+        slide.text(str(i), *circle, 15, bold=True, color=color, align="ctr", anchor="ctr", name="Conclusion number")
+        slide.text(value, 1.14, y, 5.35, .76, 18, line_height=25, wrap=False, name="Conclusion")
+        bullet(slide, detail, 6.96, y, 5.78, .78, 18, emphasis=emphasis)
+    panel(slide, MARGIN, 5.42, CONTENT_W, 1.36, SPECIAL)
+    slide.text("延伸视角", .82, 5.54, 2.00, .34, 18, bold=True, color=SPECIAL)
     slide.rich_text(
         (
-            (("终结只是衡量前锋的一个角度：球员的进球能力还可以来源于任意球能力，", 13.5, SLATE, False),),
-            (("而支点能力、组织能力等其他战术价值亦未被完全刻画，", 13.5, SLATE, False),
-             ("切勿被单方面的数据带偏。", 13.5, INK, True)),
+            (("终结只是衡量前锋的一个角度：球员的进球能力还可以来源于任意球能力，", 18, SLATE, False),),
+            (("而支点能力、组织能力等其他战术价值亦未被完全刻画，", 18, SLATE, False),
+             ("切勿被单方面的数据带偏。", 18, INK, True)),
         ),
-        .82, 5.66, CONTENT_W - .50, .62, line_height=21, name="Closing perspective",
+        .82, 5.96, CONTENT_W - .48, .72, line_height=25, name="Closing perspective", wrap=False,
     )
 
 
@@ -697,9 +730,9 @@ def references(deck: Deck) -> None:
     slide.text("数据来源与开源复现", MARGIN, .82, CONTENT_W, .68, 33,
                bold=True, align="ctr", anchor="ctr", name="Title")
     accent_line(slide, 1.66)
-    hairline(slide, 6.66, 2.22, 4.24, vertical=True)
+    hairline(slide, 6.66, 2.22, 4.42, vertical=True)
 
-    slide.text("数据来源", .74, 2.22, 5.50, .36, 16.5, bold=True, name="Sources heading")
+    slide.text("数据来源", .74, 2.22, 5.66, .40, 19, bold=True, name="Sources heading")
     sources = (
         ("understat.com", "2014/15–2023/24 五大联赛逐脚坐标、动作与原生 xG"),
         ("fbref.com", "球员出场分钟、年龄与 2018–2024 赛季 PSxG"),
@@ -708,15 +741,16 @@ def references(deck: Deck) -> None:
         ("fotmob.com", "欧战 PSxG 对照样本"),
     )
     for i, (source, detail) in enumerate(sources):
-        y = 2.82 + i * .72
-        slide.text(source, .74, y, 5.50, .28, 13.5, bold=True)
-        slide.text(detail, .74, y + .28, 5.55, .28, 12.5, color=SLATE)
+        y = 2.82 + i * .83
+        slide.text(source, .74, y, 5.66, .30, 15, bold=True)
+        slide.text(detail, .74, y + .32, 5.66, .36, 14, color=SLATE)
 
-    slide.text("开源仓库与扩展内容", 7.06, 2.22, 5.60, .36, 16.5, bold=True, name="Repo heading")
+    right_x = 6.94
+    slide.text("开源仓库与扩展内容", right_x, 2.22, 5.80, .40, 19, bold=True, name="Repo heading")
     url = "https://github.com/cold-coco-cola/striker-xg-xxg-analysis"
-    slide.text(url, 7.06, 2.74, 5.70, .32, 13.5, color=ON, bold=True, wrap=False, url=url, name="Repo URL")
-    slide.text("限于课堂展示时间，本次仅聚焦主线思路与核心发现；完整复现代码及更多扩展分析均已在仓库公开：",
-               7.06, 3.22, 5.60, .62, 13, color=SLATE, line_height=19.5)
+    slide.text(url, right_x, 2.82, 6.12, .32, 14.5, color=ON, bold=True, wrap=False, url=url, name="Repo URL")
+    slide.text("限于课堂展示时间，本次仅聚焦主线思路与核心发现；\n完整复现代码及更多扩展分析均已在仓库公开：",
+               right_x, 3.29, 5.80, .62, 14, color=SLATE, line_height=20.5)
     extras = (
         ("PSxG 拆解：", "分离前锋脚法增值与门将扑救运气"),
         ("数量 vs 选位质量：", "识别并扣减低质量远射水分"),
@@ -724,7 +758,7 @@ def references(deck: Deck) -> None:
         ("微观校验：", "StatsBomb 防守空间帧消融与 29.6 万回合模型"),
     )
     for i, (lead, desc) in enumerate(extras):
-        bullet(slide, desc, 7.06, 4.02 + i * .60, 5.62, .52, 13, emphasis=lead)
+        bullet(slide, desc, right_x, 4.07 + i * .77, 5.80, .58, 14, emphasis=lead)
 
 
 def build_directory() -> TemporaryDirectory:
