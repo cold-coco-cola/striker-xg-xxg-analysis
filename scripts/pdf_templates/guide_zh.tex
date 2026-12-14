@@ -1,0 +1,27 @@
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont{Palatino Linotype}
+\setsansfont{Segoe UI}
+\setmonofont{Consolas}[Scale=MatchLowercase]
+\setCJKmainfont{SimSun}[AutoFakeBold=1.8,BoldFont={Microsoft YaHei},
+  ItalicFont=SimSun,ItalicFeatures={FakeSlant=0.18}]
+\setCJKsansfont{Microsoft YaHei}[BoldFont={Microsoft YaHei Bold}]
+\setCJKmonofont{SimSun}
+
+\input{guide_common.tex}
+\hypersetup{pdftitle={$title$},pdflang={zh-CN}}
+\renewcommand{\contentsname}{目录}
+\renewcommand{\figurename}{图}
+\newcommand{\guideshorttitle}{前锋终结能力评估}
+\newcommand{\guidepagename}{第}
+\renewcommand{\guidefoot}{\small\sffamily\color{GuideSlate}第 \thepage\ 页 / 共 \guidelastpage\ 页}
+
+\begin{document}
+\guidecover{$cover-title$}{基于十个赛季的 xG 与 xxG 分解}
+  {2014/15--2023/24 赛季 · 欧洲五大联赛 · Understat、FBref 与 11footy}
+  {https://github.com/cold-coco-cola/striker-xg-xxg-analysis}
+  {简体中文版 · \href{https://github.com/cold-coco-cola/striker-xg-xxg-analysis/blob/main/docs/pdf/striker_evaluation_guide_en.pdf}{English edition}}
+$body$
+\guideend
+\end{document}

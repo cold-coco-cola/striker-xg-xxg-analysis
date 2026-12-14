@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: If you use this software or analysis, please cite it using the metadata below.
+type: software
+title: striker-xg-xxg-analysis
+authors:
+  - family-names: cold-coco-cola
+repository-code: https://github.com/cold-coco-cola/striker-xg-xxg-analysis
+license: MIT
+abstract: >-
+  This project evaluates striker finishing and chance creation over 10
+  complete seasons (2014/15–2023/24) in Europe's big five leagues using
+  428,352 open-play non-penalty shots. A transparent logistic regression
+  provides a reference expected goals (xG) model and is compared with
+  native Understat xG. The main analysis uses native Understat xG and
+  match-level log-link Poisson pseudo-maximum likelihood (PPML) with
+  11footy tactical roles, match context, and leave-one-club-out validation
+  to estimate a baseline expected goals measure (xxG). Net Goal
+  Contribution is decomposed exactly into Off-Ball Creation, On-Ball
+  Creation, and Finishing Efficiency. The repository includes peer
+  comparisons, repeatability and transfer checks, model diagnostics, and
+  supplemental StatsBomb defensive freeze-frame and possession-level
+  analyses.
+keywords:
+  - football analytics
+  - striker finishing
+  - expected goals
+  - xG
+  - xxG
+  - chance creation
+  - Poisson pseudo-maximum likelihood

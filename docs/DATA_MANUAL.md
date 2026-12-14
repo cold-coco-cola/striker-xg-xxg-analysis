@@ -10,7 +10,7 @@
 
 ```text
 striker-xg-xxg-analysis/
-├── DATA_MANUAL.md                     # 本数据手册
+├── docs/DATA_MANUAL.md                # 本数据手册
 ├── scripts\
 │   ├── download_datasets.py           # 断点续传下载与自动解压脚本
 │   ├── extract_11footy_matches.py     # 从 SQLite 提取逐场赛程和出场记录
@@ -229,13 +229,13 @@ striker-xg-xxg-analysis/
 | `player_match_statistics` | 阵容分钟缺失时补用 `minutes_played`，`goals` 和 `shots` 用于跨源身份核验。 |
 | `match_team_sheets`、`players` | `formation` 用于阵型核对。姓名、简称和出生日期用于跨源球员对齐。 |
 
-2014–2023 起始赛季提取 18,085 条常规赛赛程和 521,790 次有效出场。出场仅保留 1–90 分钟。`RCF` 在已核验的阵型中指单前锋身后的支援位置，按 AM 处理。经联赛–赛季与主客队对齐，保留 Understat 全部 18,083 场常规赛。球员身份再用 FBref 和 Understat 证据核对，比赛级 PPML 最终使用 264,002 次出场、9,538 个球员赛季和 160 家俱乐部。[提取脚本](scripts/extract_11footy_matches.py)
+2014–2023 起始赛季提取 18,085 条常规赛赛程和 521,790 次有效出场。出场仅保留 1–90 分钟。`RCF` 在已核验的阵型中指单前锋身后的支援位置，按 AM 处理。经联赛–赛季与主客队对齐，保留 Understat 全部 18,083 场常规赛。球员身份再用 FBref 和 Understat 证据核对，比赛级 PPML 最终使用 264,002 次出场、9,538 个球员赛季和 160 家俱乐部。[提取脚本](../scripts/extract_11footy_matches.py)
 
 感谢 11footy（fm-devlab）维护社区档案。该发行版采用 CC BY-NC 4.0，使用或再分发前请查阅上游条款及署名要求。[上游许可](https://github.com/fm-devlab/11footy-dataset/blob/main/LICENSE)
 
 ### 2.9 `assets/avatars/`（球星肖像素材与署名）
 
-8 位核心球星的圆形肖像由 [fetch_player_avatars.py](scripts/fetch_player_avatars.py) 从 Wikimedia Commons 公开许可照片裁切生成，用于核心柱状图与梅罗分布定位图。每张肖像对应的原始文件名、来源页面与 Creative Commons 署名详见 [ATTRIBUTION.md](assets/avatars/ATTRIBUTION.md)。
+8 位核心球星的圆形肖像由 [fetch_player_avatars.py](../scripts/fetch_player_avatars.py) 从 Wikimedia Commons 公开许可照片裁切生成，用于核心柱状图与梅罗分布定位图。每张肖像对应的原始文件名、来源页面与 Creative Commons 署名详见 [ATTRIBUTION.md](../assets/avatars/ATTRIBUTION.md)。
 
 ---
 
@@ -310,7 +310,7 @@ wy_wc   <- fromJSON("data/wyscout_2017_18/events/events_World_Cup.json", flatten
 
 ## 五、数据收集日志参考与增量扩展命令
 
-本工作区全部公开数据均通过 [download_datasets.py](scripts/download_datasets.py) 与手动官方归档获取，可直接用于分析项目的“数据收集日志”记录：
+本工作区全部公开数据均通过 [download_datasets.py](../scripts/download_datasets.py) 与手动官方归档获取，可直接用于分析项目的“数据收集日志”记录：
 
 - **复现/断点检查下载**：
   - 核心层（Understat + FBref + FotMob + SkillCorner + StatsBomb 360/大赛/欧冠）：

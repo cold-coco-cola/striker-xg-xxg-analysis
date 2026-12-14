@@ -1,0 +1,117 @@
+% Shared typography and page layout for the two Pandoc templates.
+\usepackage[a4paper,left=2cm,right=2cm,top=2.2cm,bottom=2.2cm,
+  headheight=14pt,headsep=9pt,footskip=28pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array,booktabs,longtable,calc}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr,titlesec,caption}
+\usepackage{microtype}
+\usepackage[unicode,bookmarksdepth=3,bookmarksopen=true]{hyperref}
+\usepackage{bookmark}
+
+\definecolor{GuideNavy}{HTML}{0F172A}
+\definecolor{GuideSlate}{HTML}{475569}
+\definecolor{GuideBlue}{HTML}{1D4ED8}
+\definecolor{GuideLine}{HTML}{CBD5E1}
+\definecolor{GuideTint}{HTML}{F1F5F9}
+\hypersetup{colorlinks=true,linkcolor=GuideBlue,urlcolor=GuideBlue,
+  citecolor=GuideBlue,pdfdisplaydoctitle=true,breaklinks=true}
+
+% Palatino Linotype has no right-arrow glyph (U+2192).
+\catcode"2192=\active
+\DeclareRobustCommand{→}{\ensuremath{\rightarrow}}
+\pdfstringdefDisableCommands{\def→{\string→}}
+
+\tracinglostchars=2
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlength{\emergencystretch}{3em}
+\AddToHook{env/itemize/begin}{\raggedright}
+\raggedbottom
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{1}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\renewcommand{\topfraction}{.88}
+\renewcommand{\bottomfraction}{.75}
+\renewcommand{\textfraction}{.10}
+\renewcommand{\floatpagefraction}{.68}
+\setlength{\textfloatsep}{12pt plus 3pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+
+\newcommand{\guideheading}{\raggedright\hyphenpenalty=10000\sffamily\bfseries\color{GuideNavy}}
+\titleformat{\section}{\guideheading\fontsize{16}{21}\selectfont}{}{0pt}{}
+\titleformat{\subsection}{\guideheading\fontsize{14}{18}\selectfont}{}{0pt}{}
+\titleformat{\subsubsection}{\guideheading\large}{}{0pt}{}
+\titlespacing*{\section}{0pt}{17pt plus 4pt minus 2pt}{7pt}
+\titlespacing*{\subsection}{0pt}{14pt plus 3pt minus 2pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{11pt plus 3pt minus 2pt}{3pt}
+
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\renewcommand{\headrulewidth}{0pt}
+\newcommand{\guidefoot}{\small\sffamily\color{GuideSlate}\guidepagename\ \thepage\ / \guidelastpage}
+\providecommand{\guidelastpage}{??}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{GuideSlate}\guideshorttitle}
+\fancyhead[R]{\small\sffamily\color{GuideSlate}\nouppercase{\leftmark}}
+\fancyfoot[C]{\guidefoot}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\guidefoot}%
+}
+
+\newtcolorbox{guideoverview}{colback=GuideTint,colframe=GuideLine,
+  coltext=GuideNavy,boxrule=.45pt,arc=2pt,left=10pt,right=10pt,
+  top=7pt,bottom=7pt,before skip=14pt,after skip=12pt}
+\renewenvironment{quote}{%
+  \begin{list}{}{\setlength{\leftmargin}{12pt}\setlength{\rightmargin}{12pt}}%
+  \item\relax\color{GuideSlate}%
+}{\end{list}}
+
+\newcommand{\guidecover}[5]{%
+  \thispagestyle{plain}%
+  \vspace*{16pt}%
+  {\color{GuideBlue}\rule{42pt}{2pt}\par}\vspace{9pt}%
+  {\sffamily\bfseries\color{GuideNavy}\fontsize{30}{36}\selectfont #1\par}%
+  \vspace{4pt}%
+  {\sffamily\color{GuideSlate}\fontsize{17}{23}\selectfont #2\par}%
+  \vspace{8pt}%
+  {\small\sffamily\color{GuideSlate}#3\par}%
+  {\small\sffamily \href{#4}{cold-coco-cola/striker-xg-xxg-analysis}\par}%
+  {\small\sffamily\color{GuideSlate}#5\par}%
+}
+\newcommand{\guidecontents}{%
+  \tableofcontents
+  \clearpage
+}
+\makeatletter
+\newcommand{\guideend}{%
+  \clearpage
+  \immediate\write\@auxout{\string\gdef\string\guidelastpage{\number\numexpr\value{page}-1\relax}}%
+}
+\makeatother
+\newcommand{\guiderule}{%
+  \par\addvspace{5pt}%
+  {\color{GuideLine}\hrule height .35pt}%
+  \addvspace{3pt}%
+}
+
+\newenvironment{guidetable}[1]{%
+  \par#1\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.19}%
+  \setlength{\LTpre}{5pt}\setlength{\LTpost}{5pt}%
+}{\par}
+\newcommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\captionsetup[figure]{font={small,sf,color=GuideSlate},labelfont=bf,
+  width=.95\textwidth,skip=4pt}
+\newcommand{\guideimage}[1]{%
+  \centering\includegraphics[width=.95\textwidth,height=.40\textheight,keepaspectratio]{#1}\par
+}
+\newenvironment{figurelegend}{%
+  \par\smallskip\begin{minipage}{.95\textwidth}%
+  \small\color{GuideSlate}\raggedright
+}{\end{minipage}\par}
