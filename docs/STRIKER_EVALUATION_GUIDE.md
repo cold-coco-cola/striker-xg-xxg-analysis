@@ -441,5 +441,5 @@ $$w_k = \frac{\text{Cov}(X_k, Y)}{\text{Var}(Y)} \quad (k = 1, 2, 3), \qquad \su
 | [run_all.R](../run_all.R) | 一键复现 | 顺序执行上述 9 个分析与诊断脚本 | 全套表格与图表 |
 | [extract_11footy_matches.py](../scripts/extract_11footy_matches.py) | SQLite 提取 | 提取常规赛、首发阵容和球员出场分钟 | `11footy_player_matches_10yr.csv`, `11footy_fixtures_10yr.csv` |
 | [fetch_player_avatars.py](../scripts/fetch_player_avatars.py) | 肖像素材 | 拉取并裁切 8 位核心球星 Wikimedia Commons 开源圆形头像 | `assets/avatars/*.png`, [ATTRIBUTION.md](../assets/avatars/ATTRIBUTION.md) |
-| [render_en_figures.R](../scripts/render_en_figures.R) | 英文图集 | 主线核心英文图集渲染 | `output/figures/en/`（24 张主线图） |
-| [build_pdf.py](../scripts/build_pdf.py) | 双语 PDF | Pandoc + XeLaTeX 双语 PDF 编译 | [中文 PDF](pdf/striker_evaluation_guide_zh.pdf)、[English PDF](pdf/striker_evaluation_guide_en.pdf) |
+| [build_pdf.py](../scripts/build_pdf.py) | 完整手册 PDF | Pandoc + XeLaTeX 双语完整手册编译 | [中文 PDF](pdf/striker_evaluation_guide_zh.pdf)、[English PDF](pdf/striker_evaluation_guide_en.pdf) |
+| [render_reports.R](../course_report/render_reports.R) | 精简报告 PDF | `rmarkdown` + XeLaTeX 编译 10 页精简学术报告 | [中文版](../course_report/striker_report_zh.pdf)、[English](../course_report/striker_report_en.pdf) |

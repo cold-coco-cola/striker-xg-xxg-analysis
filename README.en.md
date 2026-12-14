@@ -6,9 +6,8 @@ Season goal totals and conversion rates can mislead when players get different m
 
 This statistics course project uses public data from **10 complete seasons in Europe's big five leagues (2014/15–2023/24)**, covering **428,352 open-play non-penalty shots, 9,625 player-seasons, and 160 clubs**. We build a transparent reference xG model and compare it shot by shot with Understat. We then use pre-match roles from 11footy and match-level Poisson pseudo-maximum likelihood (PPML) to estimate an xxG baseline for players in comparable roles and match contexts. The difference between actual goals and xxG splits exactly into **Off-Ball Creation, On-Ball Creation, and Finishing Efficiency**. The analysis also provides long-term attacking peer z-scores, variance and transfer checks, model diagnostics, and two possession and shot-level experiments using StatsBomb.
 
-- **Complete empirical guide** with methods, results, and 35 figures. [English guide](docs/STRIKER_EVALUATION_GUIDE.en.md) · [中文手册](docs/STRIKER_EVALUATION_GUIDE.md)
-- **PDF downloads** · [English PDF](docs/pdf/striker_evaluation_guide_en.pdf) · [Chinese PDF](docs/pdf/striker_evaluation_guide_zh.pdf)
-- Optional · [Chinese course-presentation slide summary](output/striker_evaluation_presentation.pptx)
+- **Complete empirical guide** (7 chapters, full methodology, and 35 figures): [English guide](docs/STRIKER_EVALUATION_GUIDE.en.md) · [中文手册](docs/STRIKER_EVALUATION_GUIDE.md) | **Full PDFs**: [English PDF](docs/pdf/striker_evaluation_guide_en.pdf) · [Chinese PDF](docs/pdf/striker_evaluation_guide_zh.pdf)
+- **10-page concise academic report** (print-ready summary with core results and diagnostics): [English PDF](course_report/striker_report_en.pdf) · [Chinese PDF](course_report/striker_report_zh.pdf)
 
 ## Methods at a Glance
 
@@ -55,13 +54,14 @@ striker-xg-xxg-analysis/
 │   ├── STRIKER_EVALUATION_GUIDE.md    # Chinese empirical guide
 │   ├── STRIKER_EVALUATION_GUIDE.en.md # English empirical guide
 │   ├── DATA_MANUAL.md                 # Dataset dictionary and cleaning notes
-│   └── pdf/                           # Bilingual guide PDFs (Chinese & English)
+│   └── pdf/                           # Bilingual full-guide PDFs
+├── course_report/                     # 10-page concise academic reports (ZH & EN Rmd + PDF)
 ├── requirements.txt                  # Core Python dependencies
 ├── CITATION.cff                      # Project citation metadata
-├── run_all.R                         # Runs nine R analysis and diagnostic scripts
+├── run_all.R                         # Runs nine R scripts (outputs both ZH & EN main figures)
 ├── assets/avatars/                   # Player portraits and attribution
-├── R/                                # Analysis, diagnostics, and shared helpers
-├── scripts/                          # Data prep, English figure rendering, and PDF build (incl. pdf_templates/)
+├── R/                                # Analysis, diagnostics, and shared helpers (00–09b)
+├── scripts/                          # Dataset downloader, 11footy extractor, avatars, and PDF build
 ├── output/
 │   ├── figures/                      # 240 dpi figures
 │   │   ├── en/                       # 24 main figures in English
@@ -94,11 +94,11 @@ python scripts/download_datasets.py --tier all
 Rscript run_all.R
 ```
 
-Optionally render the 24 English main figures after the core pipeline, or rebuild both PDF guides (requires Pandoc and XeLaTeX).
+The pipeline renders all 24 English main figures in `output/figures/en/`. To rebuild both PDF guides, use Pandoc and XeLaTeX.
 
 ```bash
-Rscript scripts/render_en_figures.R
 python scripts/build_pdf.py
+Rscript course_report/render_reports.R
 ```
 
 Use `python scripts/download_datasets.py --tier 11footy` to download only the lineup data. With the relevant caches available, rerun individual scripts as needed, for example `Rscript R/06_player_case_comparison.R`.

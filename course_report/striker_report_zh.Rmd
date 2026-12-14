@@ -1,0 +1,287 @@
+---
+title: "如何衡量前锋的终结能力"
+subtitle: "基于五大联赛十季数据的 xG 与 xxG 分解"
+author: "张竣杰　余锦航"
+date: "数据分析引论课程报告 · 2026 年 12 月"
+documentclass: article
+papersize: a4
+fontsize: 10pt
+geometry: [left=2.1cm, right=1.95cm, top=1.9cm, bottom=1.9cm]
+linestretch: 1.16
+mainfont: Palatino Linotype
+sansfont: Arial
+monofont: Consolas
+colorlinks: true
+linkcolor: black
+urlcolor: blue!35!black
+output:
+  pdf_document:
+    latex_engine: xelatex
+    toc: false
+    number_sections: true
+    includes:
+      in_header: header_zh.tex
+abstract: |
+  本文分析欧洲五大联赛 2014/15 至 2023/24 赛季的 428,352 脚射门。
+  实际进球减预期进球（xG）衡量给定射门机会后的表现，难以刻画球员获得这些机会的能力。
+  本文用比赛级泊松伪极大似然模型估计同情境基准 xxG，将净进球贡献分为无球创造、
+  有球创造和终结效率。C罗在无球创造上尤为突出，梅西则在有球创造和终结上占优。
+  机会创造的跨季相关高于终结效率（$r=0.510$ 对 $0.068$）。
+  留出俱乐部验证、替换 xG 来源和转会前后比较用于检验结果的稳健性。
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, results = "asis")
+source("render_reports.R", encoding = "UTF-8", local = TRUE)
+d <- report_data()
+zh <- TRUE
+```
+
+# 研究问题与基础指标
+
+总进球同时受出场时间和定位球分工影响。令 $M_{90}$ 为总分钟数除以 90，$G_{\mathrm{np}}$ 和 $S_{\mathrm{np}}$ 分别为剔除点球、直接任意球和乌龙球后的进球数与射门数。每 90 分钟进球率衡量单位时间产出，转化率衡量每次射门的平均进球比例。
+
+$$
+ \mathrm{npG}/90=\frac{G_{\mathrm{np}}}{M_{90}},\qquad
+ \mathrm{ConvRate}=\frac{G_{\mathrm{np}}}{S_{\mathrm{np}}}.
+$$
+
+```{r table-baseline}
+baseline_table(
+  d, zh,
+  note = "PK 和 DFK 分别为点球进球和直接任意球进球，射门列为 $S_{\\mathrm{np}}$。分钟来自 FBref，射门来自 Understat。第 4 节采用 900 分钟的赛季门槛，C罗在该样本为 244.1 个全场当量、176 球、1,240 脚射门。其余七人在两个口径下的总量相同。"
+)
+```
+
+哈兰德在两项基础指标上均居八人首位。C罗平均每 90 分钟出脚超过五次，但转化率仅有 14.0% 。但转化率给门前推射和远射相同的分母权重，未考虑不同射门的难度。逐脚估计进球概率（$\mathrm{xG}$）可以把难度不同的射门放在同一尺度下比较。
+
+# 预期进球及其缺陷
+
+## 预期进球的参考模型
+
+对射门 $s$，令 $Y_s\in\{0,1\}$ 表示是否进球，$p_s=\Pr(Y_s=1\mid\mathbf{x}_s)$。用极大似然拟合伯努利逻辑回归。
+
+$$
+ \log\frac{p_s}{1-p_s}=\beta_0+\mathbf{x}_s^\top\boldsymbol\beta .
+$$
+$\mathbf{x}_s$为特征向量，由以下几部分组成：
+
+1. **射门几何。** 距离和球门张角。
+2. **部位与情境。** 区分脚、头球和其他部位，并以常规运动战为基准，纳入角球及其他定位球进攻。
+3. **头球交互。** 头球指示分别与中心化对数距离、中心化张角相乘。
+4. **前置动作。** 十类动作区分传中、直塞、补射、过人等不同来球与出脚方式。
+
+十折留一赛季交叉验证（LOSO-CV）每次用九季训练，预测剩余一季的全部合格射门。主分析采用覆盖完整十季的 Understat 原生 xG，My_xG 用于说明建模方法并检验结果对 xG 来源的敏感性。Understat 在本样本的总量高估约 4.9%，其训练划分未公开。此处仅将原生 xG 分数与我们的 My_xG 分数在相同射门上比较。
+
+```{r figure-player-xg}
+report_figure("fig03c", "Understat 原生 xG 与折外 My\\_xG 的球员累计值（$r=0.9950$）。虚线为等值线。", "zh", .86)
+```
+
+相同射门位置可能对应不同的防守压迫、来球方式和门将站位。参考模型缺少这些空间变量，近距离机会尤其容易受到影响。
+
+## 为什么进球减 xG 只反映一部分表现
+
+按全出场口径，C罗进 `r d$ronaldo$goals_np` 球，对应 `r fmt(d$ronaldo$commercial_xg, 1)` xG，差值仅为 +`r fmt(d$ronaldo$g_minus_comm, 1)`。若球员多创造一脚进球概率为 $p$ 的射门，实际进球的期望和 xG 都增加 $p$，因此该机会对 $G_{\mathrm{np}}-\mathrm{xG}$ 的期望增量为零。高产前锋可以在终结差值接近零的同时，持续获得并转化大量机会。已观测的正差值也取决于样本中哪些球碰巧射进。
+
+```{r figure-funnel}
+report_figure("fig01", "十季终结表现漏斗图。虚线表示伯努利模型下的名义 95\\% 参考界限。", "zh")
+```
+
+若各次射门条件独立且概率 $p_s$ 固定，则 $\operatorname{Var}(G_{\mathrm{np}}-\mathrm{xG})=\sum_s p_s(1-p_s)$。参考带用已发生的射门为条件。随着累计射门增加，进球差值的绝对波动范围变宽，而每脚射门平均差值的不确定性下降。射门之间的依赖和概率估计误差都会影响参考带的实际覆盖率。
+
+当已记录的射前特征相同，射前 xG 对角度刁钻与落点欠佳的射门给出相同概率。引入射后预期进球（PSxG），可把终结项拆成脚法增值 $\mathrm{PSxG}-\mathrm{xG}$ 和结果余项 $G_{\mathrm{np}}-\mathrm{PSxG}$，后者仍混有门将表现与运气。要衡量机会创造，还需要估计球员在相似条件下通常能积累多少 xG。
+
+# 单场比赛级 PPML 基准与 xxG 三项分解
+
+**射门划分。** 根据射门前最后一个动作划分两类。无球创造包括直接接队友传球起脚、补射和空中争抢后的射门。有球自创包括过人、夺回球权后反击及其他自行制造的射门。事件标签近似刻画起脚前的过程，StatsBomb 回合级校验另外利用实测带球距离。
+
+令 $i$ 表示球员，$j$ 表示比赛，$k\in\{\mathrm{off},\mathrm{on}\}$ 表示两类射门。比赛级响应变量及其条件均值为
+
+$$
+\begin{aligned}
+ Y_{ij}^{(\mathrm{off})}&=\mathrm{xG}_{\mathrm{off},ij},&
+ Y_{ij}^{(\mathrm{on})}&=\mathrm{xG}_{\mathrm{on},ij},\\
+ \mu_{ij}^{(k)}&=\mathbb E[Y_{ij}^{(k)}\mid\mathbf{x}_{ij},t_{ij},c(ij)],&
+ \log\mu_{ij}^{(k)}&=\log(t_{ij}/90)+
+      \mathbf{x}_{ij}^{\top}\boldsymbol\beta^{(k)}+\alpha_{c(ij)}^{(k)} .
+\end{aligned}
+$$
+
+其中 $t_{ij}>0$ 为出场分钟，$\alpha_{c(ij)}^{(k)}$ 属于联赛—赛季固定效应。两组分别建立对数准泊松均值模型，以泊松伪极大似然（PPML）最大化 $\sum_{ij}(Y_{ij}^{(k)}\log\mu_{ij}^{(k)}-\mu_{ij}^{(k)})$。射门次数基准沿用相同结构。
+
+1. **正值与乘性缩放。** 在出场时间为正时保证预测值严格为正，允许观测结果为零，并使解释变量成比例调整预测值。
+2. **分钟作为暴露量。** 用 $\log(t_{ij}/90)$ 作固定偏置项，直接拟合比赛总量，避免极短替补时间折算到每 90 分钟后产生极端观测率。
+3. **连续 xG 与离散程度。** 在条件均值正确设定且满足标准识别和抽样条件时，PPML 对连续非整数 xG 和不同离散程度仍给出一致的均值估计。另估离散参数，推断采用聚类稳健标准误（Santos Silva 与 Tenreyro，2006）。
+
+**输入。** 从 11footy 赛前阵型取得战术位置及单/双中锋指示，替补按该球员的首发角色记录估计位置权重。比赛情境包括主客场、双方中心化控球率及防守指标。场均被射门数和每次被射门 xG 均严格留出当场（LMO）后计算。角色与本队控球率的交互允许不同位置随控球变化而调整预期产出。控球率是比赛情境变量。
+
+**预测。** 以 160 家俱乐部做留一俱乐部交叉验证（LOCO-CV）。取折外预测 $\mathrm{xxG}_{ij}^{(k)}=\widehat\mu_{ij}^{(k)}$，对球员求和得
+$\mathrm{xxG}_i=\sum_j(\widehat\mu_{ij}^{(\mathrm{off})}+\widehat\mu_{ij}^{(\mathrm{on})})$。
+264,002 次出场覆盖 9,538 条球员赛季记录。主面板共 9,625 条，其余 87 条未链接记录由同折赛季级 PPML 补齐。赛季和球员的每 90 分钟指标以聚合总量除以 FBref 的 $M_{90}$。
+
+由于 $\mathrm{xG}=\mathrm{xG}_{\mathrm{off}}+\mathrm{xG}_{\mathrm{on}}$，净进球贡献严格分解为
+
+$$
+ G_{\mathrm{np}}-\mathrm{xxG}
+ =\underbrace{(\mathrm{xG}_{\mathrm{off}}-\mathrm{xxG}_{\mathrm{off}})}_{\text{无球创造}}
+ +\underbrace{(\mathrm{xG}_{\mathrm{on}}-\mathrm{xxG}_{\mathrm{on}})}_{\text{有球自创}}
+ +\underbrace{(G_{\mathrm{np}}-\mathrm{xG})}_{\text{终结效率}} .
+$$
+
+前两项之和 $\mathrm{xG}-\mathrm{xxG}$ 衡量球员相对同角色、同情境基准的机会创造增量。
+
+# 十季实证结果与代表球员比较
+
+C罗的机会创造及净贡献在代表球员中居首，效率增量相对有限。梅西与哈兰德兼具正向机会创造与较强终结效率表现。努涅斯的机会创造增量很高，但在观测期间被低于预期的终结效率表现抵消，净贡献为负。
+
+```{r figures-creation}
+report_figure("fig04", "机会创造与终结效率，单位为每 90 分钟的进球增量。", "zh", .86)
+report_figure("fig05", "无球创造与有球自创，单位为每 90 分钟的进球增量。", "zh", .86)
+```
+
+梅西的有球创造增量在八位代表球员中最高，C罗最突出的优势在无球端。两人在无球和有球两项上均高于各自基准。
+
+## 八位球员的三项分解与赛季轨迹
+
+C罗每 90 分钟超出基准 $+0.377$ 球，其中 $+0.324$ 来自无球创造。哈兰德（$+0.267$）和梅西（$+0.256$）紧随其后。梅西的终结（$+0.094$）与有球自创（$+0.069$）均居八人首位。莱万的基础数据中表现优异，此处净贡献为 $+0.128$，终结项略为负值，并不算优秀。
+
+```{r figures-stars}
+report_figure("fig08", "八位球员的净进球贡献三项分解。", "zh", .88)
+report_figure("fig09", "八位球员的逐季轨迹。年份表示赛季结束年。", "zh", .90)
+```
+
+逐季结果为十季汇总补充了背景。梅西在法甲两季的终结项下滑，有球创造仍保持优势。C罗早期无球表现尤其突出，他在 2014/15 赛季和莱万在 2020/21 赛季的单季净贡献均超过每 90 分钟 $+0.7$ 球，是样本中的最好表现，其中莱万在2020/21赛季的无球机会创造、有球机会创造、终结效率均达个人巅峰，是典型的单季大爆发，与球迷直接观感相符。哈兰德在样本中仅有五季，平均值完全对应其职业生涯黄金阶段，需要更长期的数据才能和其他球员完全横向比较。
+
+## 梅西与 C罗在长期锋线球员中的位置
+
+主锋线球员组（\texttt{front3\_100}）包含 266 名累计出场至少 100 个全场当量的锋线球员。用 $z=(v-\bar v)/s$ 表示球员每 90 分钟数值与锋线球员均值相差几个标准差。四项指标分别标准化。
+
+```{r figure-zscores}
+report_figure("fig08e", "长期锋线同侪中的四维标准分（不加权，$n=266$）。", "zh")
+```
+
+```{r table-peers}
+peer_table(
+  d, zh,
+  note = "门槛单位为 90 分钟当量，加权采用累计出场分钟。每格依次为 C罗和梅西。"
+)
+```
+
+C罗在主锋线球员组的无球创造排名第一，梅西的有球创造排名第二。按分钟加权后部分差距缩小。降低分钟门槛或加入其他位置会改变参照分布。
+
+## 四个分量的同侪分布
+
+原始分布给出了标准分对应的实际尺度。两人的净进球贡献都位于右尾。C罗在无球创造上处于分布最右端，梅西接近有球自创的最高端，在终结效率分布中亦靠右。
+
+```{r figure-peer-distributions}
+report_distributions("从左上到右下依次为净贡献、无球创造、有球自创和终结效率。四图均采用同一组 266 名长期锋线球员。", "zh")
+```
+
+各图横轴尺度不同。若某项分量本身方差较小，较小的绝对增量也可能得到较高标准分。
+
+# 模型验证、稳健性与残差诊断
+
+## 比赛级 PPML
+
+```{r table-ppml}
+ppml_table(
+  d, zh,
+  note = sprintf(
+    "折外 $R^2$ 和 RMSE 使用分钟加权的每 90 分钟率。总量比为预测总量除以观测总量。调整后 GVIF 为 $\\mathrm{GVIF}^{1/(2\\,\\mathrm{df})}$。离散程度和影响度来自全样本拟合。替换为 My\\_xG 后，%s 名球员的累计净贡献与主结果的 Pearson $r$ 为 %s，Spearman $\\rho$ 为 %s。",
+    format(d$xg_source$n_players, big.mark = ","),
+    fmt(d$xg_source$pearson_r, 4),
+    fmt(d$xg_source$spearman_rho, 4)
+  )
+)
+```
+
+无球 xG 的单场折外 $R^2=0.122$，聚合到赛季后为 0.680。单场射门少且波动大，基准也有意省略球员身份，使持续的个体创造差异留在 $\mathrm{xG}-\mathrm{xxG}$ 中。聚合削弱了单场噪声。作为描述性参照，主面板原始进球与原生 xG 总量的非加权 $R^2$ 在合并同季不同俱乐部后为 `r fmt(d$r2["season", "r2"], 6)`（`r format(d$r2["season","n"], big.mark=",")` 个球员赛季），球员累计为 `r fmt(d$r2["career", "r2"], 6)`（`r format(d$r2["career","n"], big.mark=",")` 人），在原有 `r format(d$r2["stint","n"], big.mark=",")` 条球员—球队—赛季记录中为 `r fmt(d$r2["stint", "r2"], 6)`。这些相关系数平方包含双方共享的出场量和射门量。
+
+```{r figure-ppml-diagnostics}
+report_figure("diag05", "无球 PPML 基准的四联诊断（264,002 次出场）。", "zh", .88)
+```
+
+汇总校准比接近 1，无球模型的角色 × 控球分组最大平均偏差为每 90 分钟 0.059 xG。连续 xG 的离散参数小于 1，射门次数模型则大于 1。Q–Q 图偏离正态且残差散布变化，诊断应以条件均值为重点。
+
+
+
+## My\_xG 模型选择与函数形式
+
+```{r table-my-xg}
+myxg_table(
+  d, zh,
+  note = sprintf(
+    "预测指标来自十折留一赛季验证，BIC 来自全样本拟合。校准比为预测总量除以进球总量。链接检验检查预测 logit 的平方项，分箱带内指 40 个等频概率箱中平均残差落在 $\\pm 2$ 标准误以内的比例。横线表示该模型未参与对应残差比较。M5 的十等分箱 ECE 为 %s，Dunn--Smyth 残差的 KS $D$ 为 %s，最大调整后 GVIF 为 %s。",
+    fmt(diagnostic_value(d, "My_xG_M5_Main", "Hosmer_Lemeshow", "ece_10decile"), 4),
+    fmt(d$ds_ks, 5),
+    fmt(diagnostic_value(d, "My_xG_M5_Main", "Multicollinearity", "max_gvif_adj"))
+  )
+)
+```
+
+M1 使用线性几何，M2 加入射门部位和情境，M3 改用样条，M4a 和 M4b 依次加入两项头球交互，M5 再纳入前置动作。M5 的折外对数损失和 Brier 分数最低，AUC 最高，BIC 也最低。M2 的 Pregibon 链接检验显著，M5 在 5% 水平下未拒绝。分箱带内比例由 42.5% 提升至 85.0%，个别区间仍有局部校准误差。
+
+```{r figure-binned}
+report_figure("diag04", "My\\_xG 分箱残差。左图按预测概率分箱，右图按距离比较 M2 与 M5。", "zh")
+```
+
+接近理想的整体校准可以与特定距离或概率区间的系统偏差并存。
+
+## 随机分位残差与影响度
+
+Dunn–Smyth 方法先在伯努利分布函数于观测值前后的两个端点之间抽取均匀变量，再做标准正态分位变换（Dunn 与 Smyth，1996）。用十季折外概率得到的残差接近标准正态。同一场比赛或同一球员的射门可能相关，因此这里将 $D$ 用作描述性距离。
+
+```{r figure-logit-diagnostics}
+report_figure("diag06", "M5 四联诊断：随机分位残差 Q--Q 图、残差对预测值、杠杆值与调整后 GVIF。", "zh")
+```
+
+调整后 GVIF 峰值出现在头球与张角交互项。最大杠杆值为 `r fmt(diagnostic_value(d, "My_xG_M5_Main", "Leverage_Influence", "max_hat"), 5)`，最大 Cook 距离为 `r fmt(diagnostic_value(d, "My_xG_M5_Main", "Leverage_Influence", "max_cooks_d"), 5)`。Pearson 残差随预测概率呈现不同散布，符合伯努利响应的特性。按比赛和球员聚类的标准误分别至多为模型标准误的 1.18 倍和 1.21 倍。整体 Q–Q 拟合较好，仍需结合分箱图判断局部偏差。
+
+## 方差贡献、跨季重复性与俱乐部转会
+
+令总净贡献 $T=C_{\mathrm{off}}+C_{\mathrm{on}}+F$，分量 $U$ 的方差份额为 $\operatorname{Cov}(U,T)/\operatorname{Var}(T)$。该定义计入分量之间的共同变动，份额严格加总为 1。比赛级主分析与 2015/16 StatsBomb 回合级补充样本使用不同观测单位，均显示创造和终结各解释约一半的净贡献变异。
+
+```{r table-validation}
+validation_table(d, zh)
+```
+
+```{r figure-variance}
+report_figure("fig10", "比赛级主分析与回合级补充分析的精确协方差份额。", "zh", .84)
+```
+
+5,350 对连续赛季中，机会创造增量的重复性明显高于终结项。1,238 对转会样本用于回归球员指标变化与球队场均积分变化。调整后机会创造对该强度代理的斜率接近零，表明对这一环境指标的敏感度降低。该比较基于观测数据，以控球率变化为解释变量时仍能检出关联。
+
+# 结论、局限与反思
+
+1. **只看 $G_{\mathrm{np}}-\mathrm{xG}$ 会遗漏真实进球差异。** 机会创造被抵消，终结差值还混入抽样波动与门将表现。
+2. **比赛级 PPML 基准能同时刻画创造机会与把握机会的能力。** 无球、有球和终结效率三项合计为相对同情境基准的进球增量。
+3. **梅西与 C罗都位于长期锋线分布的极端，但类型不同。** C罗的突出优势是无球创造，梅西则在有球创造与终结上尤为突出。
+
+## 数据清洗与对齐
+
+- 合并 Understat 前期 \texttt{h\_a} 与后期 \texttt{home\_away} 字段，并校验完整性。
+- 对缺少助攻标识的 \texttt{Rebound} 与 \texttt{Aerial} 仍明确归为无球射门。
+- 用点球点和禁区线作物理锚点，将 Understat 坐标分段校准到 $105\times68$ 米。
+- 按联赛、赛季、主客队与球员射门记录核对，与 11footy 对齐 18,083 场常规赛。
+
+## 局限与变量扩展
+
+**主要局限。** 比赛级阵容与情境缺少逐进攻回合的细粒度事件。覆盖范围为 2014/15 至 2023/24 五大联赛，不含欧冠与梅西、C罗更早的赛季。控球率和防守指标只能近似代表球队战术，难以衡量单点终结分工和无球牵制为队友创造的空间。
+
+**优先变量。** （1）射门防守空间帧（Freeze-Frame）或追踪坐标，可补充封堵、压迫与门将位置。（2）全期逐脚 PSxG，可将脚法执行增值与结果余项分开。（3）赛前外生的球队实力与战术指标，如盘口隐含实力和既往进攻方式占比，可更细致控制情境，减少同期比赛结果带来的内生性。
+
+终结只是衡量前锋的一个角度。直接任意球等能力也是进球能力的一部分。此外支点作用、组织能力和为队友腾出空间的跑动，同样构成前锋的战术价值。
+
+## 数据来源与参考文献
+
+Understat 提供射门事件与原生 xG，FBref 提供分钟与赛季 PSxG，11footy 提供阵型与出场。StatsBomb Open Data 用于回合与防守空间帧校验，FotMob 用于欧战 PSxG 对照。[GitHub 项目与复现材料](https://github.com/cold-coco-cola/striker-xg-xxg-analysis)位于 \texttt{cold-coco-cola/striker-xg-xxg-analysis}。
+
+Rathke, A. (2017). [An examination of expected goals and shot efficiency in soccer](https://doi.org/10.14198/jhse.2017.12.Proc2.05). *J. Hum. Sport Exerc.*, 12, S514–S529.
+
+Robberechts, P., and Davis, J. (2020). [How data availability affects the ability to learn good xG models](https://doi.org/10.1007/978-3-030-64912-8_2). *MLSA*, 17–27.
+
+Davis, J., and Robberechts, P. (2024). [Biases in expected goals models confound finishing ability](https://arxiv.org/abs/2401.09940). arXiv:2401.09940.
+
+Santos Silva, J. M. C., and Tenreyro, S. (2006). [The log of gravity](https://doi.org/10.1162/rest.88.4.641). *Rev. Econ. Stat.*, 88, 641–658.
+
+Dunn, P. K., and Smyth, G. K. (1996). [Randomized quantile residuals](https://doi.org/10.1080/10618600.1996.10474708). *J. Comput. Graph. Stat.*, 5, 236–244.

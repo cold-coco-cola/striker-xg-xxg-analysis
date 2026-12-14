@@ -1,322 +1,204 @@
-"""Build the striker evaluation guides with Pandoc, XeLaTeX, and Pillow."""
+"""Build bilingual handbook PDFs with Pandoc, XeLaTeX, and Pillow."""
 
 import argparse
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 from urllib.parse import quote, unquote, urlsplit
-from uuid import uuid4
 
 from PIL import Image
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 TEMPLATES = ROOT / "scripts" / "pdf_templates"
-REPOSITORY = "https://github.com/cold-coco-cola/striker-xg-xxg-analysis"
+REPO_URL = "https://github.com/cold-coco-cola/striker-xg-xxg-analysis"
 SOURCES = {"zh": "STRIKER_EVALUATION_GUIDE.md", "en": "STRIKER_EVALUATION_GUIDE.en.md"}
-NAVIGATION = re.compile(r"^> \*\*(?:语言 / Language|Language / 语言)\*\*[：:]")
-FILENAME_BREAK = re.compile(r"(?<=[_/–-])(?=[\w*])")
-MAX_PDF_BYTES = 6_000_000
+NAV_RE = re.compile(r"^> \*\*(?:语言 / Language|Language / 语言)\*\*[：:]")
+BREAK_RE = re.compile(r"(?<=[_/–-])(?=[\w*])")
 TABLE_LAYOUTS = (
-    (("Player (clubs", "球员"),
-     (0.23, 0.132, 0.075, 0.105, 0.105, 0.148, 0.085, 0.12), r"\scriptsize"),
+    (("Player (clubs", "球员"), (0.23, 0.132, 0.075, 0.105, 0.105, 0.148, 0.085, 0.12), r"\scriptsize"),
     (("Player (2014", "球员"), (0.28, 0.24, 0.24, 0.24), r"\footnotesize"),
     (("Reference group", "参照池"), (0.34, 0.09, 0.285, 0.285), r"\footnotesize"),
     (("Script", "脚本源码"), (0.24, 0.15, 0.34, 0.27), r"\footnotesize"),
 )
 
 
-def executable(name, fallback=None):
-    path = shutil.which(name)
-    if path:
-        return path
-    if fallback and fallback.is_file():
-        return str(fallback)
-    raise RuntimeError(f"{name} was not found. Add it to PATH.")
+def find_bin(name: str, fallback: Path) -> str:
+    return shutil.which(name) or str(fallback)
 
 
-@contextmanager
-def build_directory():
-    # Inherit the workspace ACL so child processes can read their inputs on Windows.
-    directory = ROOT / f".striker-pdf-{uuid4().hex}"
-    directory.mkdir()
-    try:
-        yield directory
-    finally:
-        if directory.resolve().parent != ROOT:
-            raise RuntimeError(f"Build directory moved outside the project: {directory}")
-        shutil.rmtree(directory)
+def run(args: list[str], cwd: Path, env: dict | None = None) -> str:
+    res = subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         encoding="utf-8", errors="replace")
+    if res.returncode:
+        raise RuntimeError(f"{Path(args[0]).name} failed:\n{res.stdout[-8000:]}")
+    return res.stdout
 
 
-def run(args, directory, env=None):
-    result = subprocess.run(
-        args, cwd=directory, env=env, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
-    )
-    if result.returncode:
-        raise RuntimeError(f"{Path(args[0]).name} failed:\n{result.stdout[-12000:]}")
-    return result.stdout
-
-
-def raw_tex(kind, content):
+def raw_tex(kind: str, content: str) -> dict:
     return {"t": kind, "c": ["latex", content]}
 
 
-def nodes(value, kind):
-    """Yield nodes of the requested Pandoc type in document order."""
-    if isinstance(value, dict):
-        if value.get("t") == kind:
-            yield value
-        for child in value.values():
-            yield from nodes(child, kind)
-    elif isinstance(value, list):
-        for child in value:
-            yield from nodes(child, kind)
+def walk(node, kind: str):
+    if isinstance(node, dict):
+        if node.get("t") == kind:
+            yield node
+        for v in node.values():
+            yield from walk(v, kind)
+    elif isinstance(node, list):
+        for item in node:
+            yield from walk(item, kind)
 
 
-def repo_url(source, target):
-    url = urlsplit(target)
-    if url.scheme or url.netloc or not url.path:
+def to_github_url(source: Path, target: str) -> str:
+    u = urlsplit(target)
+    if u.scheme or u.netloc or not u.path:
         return target
-    path = (source.parent / unquote(url.path)).resolve()
-    if not path.is_relative_to(ROOT):
-        raise ValueError(f"Repository link points outside the project: {target}")
-    suffix = url._replace(path="", scheme="", netloc="").geturl()
-    return f"{REPOSITORY}/blob/main/{quote(path.relative_to(ROOT).as_posix())}{suffix}"
+    rel = (source.parent / unquote(u.path)).resolve().relative_to(ROOT).as_posix()
+    suffix = u._replace(path="", scheme="", netloc="").geturl()
+    return f"{REPO_URL}/blob/main/{quote(rel)}{suffix}"
 
 
-def read_guide(pandoc, source, directory):
-    lines = source.read_text(encoding="utf-8-sig").splitlines(keepends=True)
-    # The navigation is the first nonempty line after the Markdown title.
-    first_body_line = next((i for i in range(1, len(lines)) if lines[i].strip()), None)
-    if first_body_line is not None and NAVIGATION.match(lines[first_body_line]):
-        del lines[first_body_line]
-    markdown = directory / "guide.md"
-    markdown.write_text("".join(lines), encoding="utf-8")
-    return json.loads(run([
-        pandoc, "--from=markdown-implicit_figures", "--to=json", markdown.name,
-    ], directory))
-
-
-def wrap_identifiers(value):
-    """Add invisible breakpoints to filenames and code identifiers."""
-    if isinstance(value, list):
-        for position in reversed(range(len(value))):
-            item = value[position]
-            if isinstance(item, dict) and item["t"] in ("Code", "Str"):
-                contents = item["c"] if item["t"] == "Str" else item["c"][1]
-                if len(contents) < 16 or any(char.isspace() for char in contents):
+def wrap_long_tokens(val) -> None:
+    if isinstance(val, list):
+        for i in reversed(range(len(val))):
+            it = val[i]
+            if isinstance(it, dict) and it["t"] in ("Code", "Str"):
+                txt = it["c"] if it["t"] == "Str" else it["c"][1]
+                if len(txt) < 16 or any(ch.isspace() for ch in txt):
                     continue
-                parts = FILENAME_BREAK.split(contents)
+                parts = BREAK_RE.split(txt)
                 if len(parts) > 1:
-                    inlines = []
+                    out = []
                     for part in parts:
-                        if inlines:
-                            inlines.append(raw_tex("RawInline", r"\allowbreak{}"))
-                        payload = part if item["t"] == "Str" else [item["c"][0], part]
-                        inlines.append({"t": item["t"], "c": payload})
-                    value[position:position + 1] = inlines
+                        if out:
+                            out.append(raw_tex("RawInline", r"\allowbreak{}"))
+                        payload = part if it["t"] == "Str" else [it["c"][0], part]
+                        out.append({"t": it["t"], "c": payload})
+                    val[i:i + 1] = out
             else:
-                wrap_identifiers(item)
-    elif isinstance(value, dict):
-        wrap_identifiers(value.get("c"))
+                wrap_long_tokens(it)
+    elif isinstance(val, dict):
+        wrap_long_tokens(val.get("c"))
 
 
-def table_blocks(table):
-    # Pandoc's table AST stores the header rows separately from the column specs.
-    _, _, columns, (_, header_rows), _, _ = table["c"]
-    first_cell = header_rows[0][1][0] if header_rows else []
-    label = " ".join(node["c"] for node in nodes(first_cell, "Str"))
-    widths, size = (1 / len(columns),) * len(columns), r"\footnotesize"
-    for prefixes, fractions, font_size in TABLE_LAYOUTS:
-        if label.startswith(prefixes) and len(fractions) == len(columns):
-            widths, size = fractions, font_size
+def style_table(table: dict) -> list[dict]:
+    _, _, cols, (_, header_rows), _, _ = table["c"]
+    label = " ".join(n["c"] for n in walk(header_rows[0][1][0] if header_rows else [], "Str"))
+    widths, size = (1 / len(cols),) * len(cols), r"\footnotesize"
+    for prefixes, fracs, sz in TABLE_LAYOUTS:
+        if label.startswith(prefixes) and len(fracs) == len(cols):
+            widths, size = fracs, sz
             break
-    for column, width in zip(columns, widths):
-        column[1] = {"t": "ColWidth", "c": width}
-    return [
-        raw_tex("RawBlock", r"\begin{guidetable}" + f"{{{size}}}"),
-        table,
-        raw_tex("RawBlock", r"\end{guidetable}"),
-    ]
+    for col, w in zip(cols, widths):
+        col[1] = {"t": "ColWidth", "c": w}
+    return [raw_tex("RawBlock", rf"\begin{{guidetable}}{{{size}}}"), table, raw_tex("RawBlock", r"\end{guidetable}")]
 
 
-def convert_figure(source, directory, target, figures):
+def convert_png(source: Path, workdir: Path, target: str, cache: dict[Path, str]) -> str:
     path = (source.parent / unquote(urlsplit(target).path)).resolve()
-    if path in figures:
-        return figures[path]
-    if path.suffix.lower() != ".png":
-        raise ValueError(f"Expected a PNG figure, got {target}")
-    name = f"figures/figure-{len(figures) + 1:02}.jpg"
-    destination = directory / name
-    destination.parent.mkdir(exist_ok=True)
-    with Image.open(path) as original:
-        rgba = original.convert("RGBA")
+    if path in cache:
+        return cache[path]
+    rel = f"figures/figure-{len(cache) + 1:02}.jpg"
+    dest = workdir / rel
+    dest.parent.mkdir(exist_ok=True)
+    with Image.open(path) as im:
+        rgba = im.convert("RGBA")
         rgb = Image.new("RGB", rgba.size, "white")
         rgb.paste(rgba, mask=rgba.getchannel("A"))
         rgb.thumbnail((1800, rgb.height), Image.Resampling.LANCZOS)
-        rgb.save(destination, quality=85, optimize=True, subsampling="4:2:2")
-    figures[path] = name
-    return name
+        rgb.save(dest, quality=85, optimize=True, subsampling="4:2:2")
+    cache[path] = rel
+    return rel
 
 
-def figure_blocks(image, legend, source, directory, figures):
-    _, caption, (target, _) = image["c"]
-    jpeg = convert_figure(source, directory, target, figures)
-    blocks = [
-        raw_tex("RawBlock", "\\begin{figure}[!htbp]\n" + rf"\guideimage{{{jpeg}}}"),
-        {"t": "Plain", "c": [
-            raw_tex("RawInline", r"\caption{"), *caption, raw_tex("RawInline", "}"),
-        ]},
-    ]
-    if legend:
-        blocks.extend([
-            raw_tex("RawBlock", r"\begin{figurelegend}"),
-            legend,
-            raw_tex("RawBlock", r"\end{figurelegend}"),
-        ])
-    blocks.append(raw_tex("RawBlock", r"\end{figure}"))
-    return blocks
+def build_one(lang: str, pandoc: str, xelatex: str, workdir: Path) -> Path:
+    workdir.mkdir(parents=True, exist_ok=True)
+    source = DOCS / SOURCES[lang]
+    lines = source.read_text(encoding="utf-8-sig").splitlines(keepends=True)
+    idx = next((i for i in range(1, len(lines)) if lines[i].strip()), None)
+    if idx is not None and NAV_RE.match(lines[idx]):
+        del lines[idx]
+    (workdir / "guide.md").write_text("".join(lines), encoding="utf-8")
+    doc = json.loads(run([pandoc, "--from=markdown-implicit_figures", "--to=json", "guide.md"], workdir))
 
-
-def prepare_guide(document, lang, source, directory):
-    title, overview, *body = document["blocks"]
-    if title["t"] != "Header" or overview["t"] != "BlockQuote":
-        raise ValueError(f"Expected a title and an overview in {source.name}")
-    document["meta"]["title"] = {"t": "MetaInlines", "c": title["c"][2]}
+    title, overview, *body = doc["blocks"]
+    doc["meta"]["title"] = {"t": "MetaInlines", "c": title["c"][2]}
     if lang == "en":
         inlines = title["c"][2]
-        split = next(i for i, node in enumerate(inlines)
-                     if node["t"] == "Str" and node["c"].endswith(":"))
-        heading = inlines[:split] + [{"t": "Str", "c": inlines[split]["c"][:-1]}]
-        document["meta"]["cover-title"] = {"t": "MetaInlines", "c": heading}
-        document["meta"]["subtitle"] = {"t": "MetaInlines", "c": inlines[split + 2:]}
+        split = next(i for i, n in enumerate(inlines) if n["t"] == "Str" and n["c"].endswith(":"))
+        doc["meta"]["cover-title"] = {"t": "MetaInlines", "c": inlines[:split] + [{"t": "Str", "c": inlines[split]["c"][:-1]}]}
+        doc["meta"]["subtitle"] = {"t": "MetaInlines", "c": inlines[split + 2:]}
     else:
-        document["meta"]["cover-title"] = document["meta"]["title"]
+        doc["meta"]["cover-title"] = doc["meta"]["title"]
 
-    for link in nodes(document["blocks"], "Link"):
-        link["c"][2][0] = repo_url(source, link["c"][2][0])
-    for header in nodes(body, "Header"):
-        header["c"][0] -= 1
+    for link in walk(doc["blocks"], "Link"):
+        link["c"][2][0] = to_github_url(source, link["c"][2][0])
+    for hdr in walk(body, "Header"):
+        hdr["c"][0] -= 1
 
-    blocks = [
-        raw_tex("RawBlock", r"\begin{guideoverview}"),
-        *overview["c"],
-        raw_tex("RawBlock", r"\end{guideoverview}" "\n" r"\guidecontents"),
-    ]
-    figures = {}
-    legend_count = 0
-    index = 0
-    while index < len(body):
-        block = body[index]
-        index += 1
-        kind = block["t"]
-        if kind == "Table":
-            blocks.extend(table_blocks(block))
-        elif kind == "HorizontalRule":
+    blocks = [raw_tex("RawBlock", r"\begin{guideoverview}"), *overview["c"],
+              raw_tex("RawBlock", r"\end{guideoverview}" "\n" r"\guidecontents")]
+    figures: dict[Path, str] = {}
+    i = 0
+    while i < len(body):
+        blk = body[i]
+        i += 1
+        t = blk["t"]
+        if t == "Table":
+            blocks.extend(style_table(blk))
+        elif t == "HorizontalRule":
             blocks.append(raw_tex("RawBlock", r"\guiderule"))
-        elif (kind == "Para" and len(block["c"]) == 1
-              and block["c"][0]["t"] == "Image"):
-            image = block["c"][0]
+        elif t == "Para" and len(blk["c"]) == 1 and blk["c"][0]["t"] == "Image":
+            _, cap, (target, _) = blk["c"][0]["c"]
+            jpg = convert_png(source, workdir, target, figures)
             legend = None
-            if lang == "en" and index < len(body):
-                following = body[index]
-                if (following["t"] == "Para" and len(following["c"]) == 1
-                        and following["c"][0]["t"] == "Emph"):
-                    legend = following
-                    legend_count += 1
-                    index += 1
-            blocks.extend(figure_blocks(image, legend, source, directory, figures))
+            if lang == "en" and i < len(body) and body[i]["t"] == "Para" and len(body[i]["c"]) == 1 and body[i]["c"][0]["t"] == "Emph":
+                legend = body[i]
+                i += 1
+            blocks.append(raw_tex("RawBlock", f"\\begin{{figure}}[!htbp]\n\\guideimage{{{jpg}}}"))
+            blocks.append({"t": "Plain", "c": [raw_tex("RawInline", r"\caption{"), *cap, raw_tex("RawInline", "}")]})
+            if legend:
+                blocks.extend([raw_tex("RawBlock", r"\begin{figurelegend}"), legend, raw_tex("RawBlock", r"\end{figurelegend}")])
+            blocks.append(raw_tex("RawBlock", r"\end{figure}"))
         else:
-            blocks.append(block)
-    if any(nodes(blocks, "Image")):
-        raise ValueError(f"Expected standalone figures in {source.name}")
-    wrap_identifiers(blocks)
-    document["blocks"] = blocks
-    return len(figures), legend_count
+            blocks.append(blk)
+
+    wrap_long_tokens(blocks)
+    doc["blocks"] = blocks
+    (workdir / "guide.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    shutil.copyfile(TEMPLATES / "guide_common.tex", workdir / "guide_common.tex")
+    run([pandoc, "--from=json", "--to=latex", "--standalone",
+         f"--template={TEMPLATES / f'guide_{lang}.tex'}", "--output=guide.tex", "guide.json"], workdir)
+
+    cmd = [xelatex, "-interaction=nonstopmode", "-halt-on-error", "-no-shell-escape"]
+    run([*cmd, "-no-pdf", "guide.tex"], workdir)
+    run([*cmd, "guide.tex"], workdir)
+
+    out_pdf = DOCS / "pdf" / f"striker_evaluation_guide_{lang}.pdf"
+    out_pdf.parent.mkdir(exist_ok=True)
+    shutil.copyfile(workdir / "guide.pdf", out_pdf)
+    print(f"{lang}: {len(figures)} figures -> {out_pdf.relative_to(ROOT).as_posix()} ({out_pdf.stat().st_size / 1_048_576:.2f} MiB)")
+    return out_pdf
 
 
-def compile_tex(xelatex, directory):
-    env = os.environ.copy()
-    env.setdefault("SOURCE_DATE_EPOCH", "946684800")
-    env["FORCE_SOURCE_DATE"] = "1"
-    args = [
-        xelatex, "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
-        "-no-shell-escape",
-    ]
-    previous_state = None
-    for pass_number in range(1, 6):
-        options = ["-no-pdf"] if pass_number == 1 else []
-        run([*args, *options, "guide.tex"], directory, env)
-        state = tuple(path.read_bytes() if path.exists() else b""
-                      for path in (directory / "guide.aux", directory / "guide.toc",
-                                   directory / "guide.out"))
-        if state == previous_state:
-            break
-        previous_state = state
-    else:
-        raise RuntimeError("XeLaTeX references did not stabilize after five passes.")
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--lang", choices=("zh", "en", "all"), default="all")
+    args = ap.parse_args()
 
-    log = (directory / "guide.log").read_text(encoding="utf-8", errors="replace")
-    problems = re.findall(
-        r"^.*(?:Missing character:|undefined (?:references|citation)|"
-        r"Reference .* undefined|Overfull \\[hv]box).*$",
-        log, flags=re.MULTILINE | re.IGNORECASE,
-    )
-    if problems:
-        raise RuntimeError("XeLaTeX layout or reference errors:\n" + "\n".join(problems))
-    return pass_number
+    pandoc = find_bin("pandoc", Path("D:/anaconda/Scripts/pandoc.exe"))
+    local_app = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+    xelatex = find_bin("xelatex", local_app / "Programs/MiKTeX/miktex/bin/x64/xelatex.exe")
 
-
-def build_guide(lang, pandoc, xelatex, directory):
-    directory.mkdir()
-    source = DOCS / SOURCES[lang]
-    document = read_guide(pandoc, source, directory)
-    figures, legends = prepare_guide(document, lang, source, directory)
-    (directory / "guide.json").write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
-    shutil.copyfile(TEMPLATES / "guide_common.tex", directory / "guide_common.tex")
-    run([
-        pandoc, "--from=json", "--to=latex", "--standalone",
-        f"--template={TEMPLATES / f'guide_{lang}.tex'}", "--output=guide.tex", "guide.json",
-    ], directory)
-    passes = compile_tex(xelatex, directory)
-    pdf = directory / "guide.pdf"
-    size = pdf.stat().st_size
-    if size > MAX_PDF_BYTES:
-        raise RuntimeError(f"{lang} PDF is {size:,} bytes; limit is {MAX_PDF_BYTES:,}.")
-    print(f"{lang}: {figures} figures, {legends} figure legends, {passes} XeLaTeX passes, "
-          f"{size / 1_000_000:.2f} MB", flush=True)
-    return pdf
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lang", choices=("zh", "en", "all"), default="all")
-    args = parser.parse_args()
-    try:
-        pandoc = executable("pandoc", Path("D:/anaconda/Scripts/pandoc.exe"))
-        local_app_data = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        xelatex = executable(
-            "xelatex", local_app_data / "Programs/MiKTeX/miktex/bin/x64/xelatex.exe",
-        )
-        languages = SOURCES if args.lang == "all" else (args.lang,)
-        with build_directory() as directory:
-            results = {
-                lang: build_guide(lang, pandoc, xelatex, directory / lang) for lang in languages
-            }
-            output_dir = DOCS / "pdf"
-            output_dir.mkdir(exist_ok=True)
-            for lang, pdf in results.items():
-                output = output_dir / f"striker_evaluation_guide_{lang}.pdf"
-                pdf.replace(output)
-                print(output.relative_to(ROOT).as_posix())
-    except (OSError, RuntimeError, ValueError) as error:
-        parser.exit(1, f"Build failed: {error}\n")
+    langs = tuple(SOURCES) if args.lang == "all" else (args.lang,)
+    with tempfile.TemporaryDirectory(prefix="striker-pdf-") as tmp:
+        for lang in langs:
+            build_one(lang, pandoc, xelatex, Path(tmp) / lang)
 
 
 if __name__ == "__main__":

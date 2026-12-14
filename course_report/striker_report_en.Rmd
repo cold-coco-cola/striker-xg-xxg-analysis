@@ -1,0 +1,296 @@
+---
+title: "Evaluating Striker Finishing"
+subtitle: "An xG and xxG decomposition across ten seasons"
+author: "Junjie Zhang · Jinhang Yu"
+date: "Introductory Data Analysis Course Report · December 2026"
+documentclass: article
+papersize: a4
+fontsize: 10pt
+geometry: [left=2.1cm, right=1.95cm, top=1.9cm, bottom=1.9cm]
+linestretch: 1.16
+mainfont: Palatino Linotype
+sansfont: Arial
+monofont: Consolas
+colorlinks: true
+linkcolor: black
+urlcolor: blue!35!black
+output:
+  pdf_document:
+    latex_engine: xelatex
+    toc: false
+    number_sections: true
+    includes:
+      in_header: header_en.tex
+abstract: |
+  We study 428,352 shots from Europe's five major leagues in 2014/15–2023/24.
+  Goals above expected goals (xG) capture what happens after the striker
+  gets a shot, leaving out the value of creating it. We estimate a match-level
+  Poisson pseudo-maximum-likelihood baseline (xxG) and separate goals above
+  that baseline into off-ball creation, on-ball creation and finishing.
+  Ronaldo stands out for off-ball creation and Messi for on-ball creation and
+  finishing. Chance creation is more repeatable across adjacent seasons than finishing
+  ($r=0.510$ versus $0.068$). Club holdouts, alternative xG inputs and transfer
+  comparisons test the stability of these results.
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, results = "asis")
+source("render_reports.R", encoding = "UTF-8", local = TRUE)
+d <- report_data()
+zh <- FALSE
+```
+
+# Problem Background and Baseline Metrics
+
+Goal totals depend on playing time and responsibility for set pieces. Let $M_{90}$ be total minutes divided by 90. Here $G_{\mathrm{np}}$ and $S_{\mathrm{np}}$ count goals and shots after excluding penalties, direct free kicks and own goals. The metrics summarize scoring per unit of time and per attempt.
+
+$$
+ \mathrm{npG}/90=\frac{G_{\mathrm{np}}}{M_{90}},\qquad
+ \mathrm{ConvRate}=\frac{G_{\mathrm{np}}}{S_{\mathrm{np}}}.
+$$
+
+```{r table-baseline}
+baseline_table(
+  d, zh,
+  note = "PK and DFK report goals scored. Shots refer to $S_{\\mathrm{np}}$. Minutes are from FBref and shots from Understat. The section 4 panel applies a 900-minute eligibility cutoff and retains 176 of Ronaldo's goals from 1,240 shots over 244.1 full-match equivalents. The other seven players have the same totals in both samples."
+)
+```
+
+Haaland leads these eight players on both starting metrics. Ronaldo combines a 14.0% conversion rate with over five eligible shots per 90, yielding about 0.71 goals per 90. Conversion assigns the same denominator weight to a tap-in and a shot from distance. A shot-level probability model puts their difficulty on a common scale.
+
+# Expected Goals and the Chance-Creation Blind Spot
+
+## A reference model for shot difficulty
+
+For shot $s$, $Y_s\in\{0,1\}$ indicates a goal and $p_s=\Pr(Y_s=1\mid\mathbf{x}_s)$. The reference model, My\_xG (M5), fits a Bernoulli logistic regression by maximum likelihood.
+
+$$
+ \log\frac{p_s}{1-p_s}=\beta_0+\mathbf{x}_s^\top\boldsymbol\beta .
+$$
+
+The design has four feature groups.
+
+1. **Geometry.** Natural cubic splines for distance (7 df) and goal-opening angle (6 df).
+2. **Body part and situation.** Header or other body part relative to the foot, and corners or set-piece moves relative to regular open play.
+3. **Header interactions.** Header indicator × centered log distance and × centered angle.
+4. **Preceding action.** Ten categories distinguish, for example, crosses, through balls, rebounds and take-ons.
+
+Each of the ten leave-one-season-out folds trains on nine seasons and predicts every eligible shot in the held-out season. Native Understat xG covers the same shots and has better observed discrimination (AUC 0.8176 versus 0.7936) and lower log loss (0.2523 versus 0.2681). The two sources agree closely in cumulative player totals. We use Understat as the main input and M5 as a transparent reference and sensitivity check. The native scores overpredict aggregate goals by 4.9% in this sample. Their original training split is undisclosed, so this is a same-shot comparison against an explicitly held-out reference.
+
+```{r figure-player-xg}
+report_figure("fig03c", "Player totals from native Understat xG and out-of-fold My\\_xG ($r=0.9950$). The dashed line denotes equality.", "en", .86)
+```
+
+Shots at similar locations can differ in defensive pressure, service and goalkeeper position. The reference model lacks those spatial features, which matters especially for close-range attempts (Robberechts and Davis, 2020).
+
+## Why goals above xG only tell part of the story
+
+Over all eligible appearances, Ronaldo scored `r d$ronaldo$goals_np` goals against `r fmt(d$ronaldo$commercial_xg, 1)` xG, a surplus of +`r fmt(d$ronaldo$g_minus_comm, 1)`. If a player adds one shot with scoring probability $p$, its expected addition to $G_{\mathrm{np}}$ and to xG is $p$ in each case. The extra chance thus contributes zero *in expectation* to $G_{\mathrm{np}}-\mathrm{xG}$. A striker can create and convert many chances while remaining close to the finishing benchmark. A positive realized gap can also reflect which shots happened to go in (Davis and Robberechts, 2024).
+
+```{r figure-funnel}
+report_figure("fig01", "Ten-season finishing funnel. The dashed limits show the nominal 95\\% Bernoulli reference band.", "en")
+```
+
+Under independent Bernoulli shots with fixed probabilities $p_s$, $\operatorname{Var}(G_{\mathrm{np}}-\mathrm{xG})=\sum_s p_s(1-p_s)$. The band is a sampling reference conditional on the recorded shots. It widens in absolute goals as exposure grows, while uncertainty in per-shot averages falls. Shot dependence and errors in the input probabilities can change its coverage.
+
+Pre-shot xG also assigns the same probability to well-placed and poorly placed strikes with the same recorded pre-shot features. Post-shot xG (PSxG) would split the finishing gap into execution, $\mathrm{PSxG}-\mathrm{xG}$, and a realized-outcome remainder, $G_{\mathrm{np}}-\mathrm{PSxG}$, which still combines goalkeeping and luck. For the chance-creation question, we need a baseline for how much xG a player could be expected to accumulate in comparable circumstances.
+
+# Match-Level PPML Baseline and xxG Decomposition
+
+**Shot classification.** The recorded preceding action assigns every eligible shot to one of two groups. Off-ball creation includes immediate attempts from teammate service, rebounds and aerial duels. On-ball creation includes take-ons, recoveries and other self-created attempts. These event tags approximate the route to the shot. In the StatsBomb possession-level check, measured carries help distinguish the two.
+
+Let $i$ index players, $j$ matches and $k\in\{\mathrm{off},\mathrm{on}\}$ shot groups. The match outcomes and their conditional means are
+
+$$
+\begin{aligned}
+ Y_{ij}^{(\mathrm{off})}&=\mathrm{xG}_{\mathrm{off},ij},&
+ Y_{ij}^{(\mathrm{on})}&=\mathrm{xG}_{\mathrm{on},ij},\\
+ \mu_{ij}^{(k)}&=\mathbb E[Y_{ij}^{(k)}\mid\mathbf{x}_{ij},t_{ij},c(ij)],&
+ \log\mu_{ij}^{(k)}&=\log(t_{ij}/90)+
+      \mathbf{x}_{ij}^{\top}\boldsymbol\beta^{(k)}+\alpha_{c(ij)}^{(k)} .
+\end{aligned}
+$$
+
+Here $t_{ij}>0$ is the number of minutes played and $\alpha_{c(ij)}^{(k)}$ is one of 50 league–season fixed effects. We fit separate log-link quasi-Poisson mean models by maximizing $\sum_{ij}(Y_{ij}^{(k)}\log\mu_{ij}^{(k)}-\mu_{ij}^{(k)})$. The same structure models shot counts for the diagnostic comparison.
+
+1. **Positive, multiplicative means.** The exponential link guarantees $\mu_{ij}^{(k)}>0$ at positive exposure, allows zero observed output, and scales the baseline proportionally with changes in covariates.
+2. **Minutes as exposure.** The fixed $\log(t_{ij}/90)$ offset models totals directly and avoids extreme observed rates from brief substitute appearances.
+3. **Fractional xG and dispersion.** PPML estimates the mean consistently when the conditional mean is correctly specified and standard identification and sampling conditions hold. Fractional xG and non-Poisson dispersion are compatible with the estimating equations. We estimate dispersion separately and use cluster-robust standard errors for inference (Santos Silva and Tenreyro, 2006).
+
+**Inputs.** The 11footy lineup supplies pre-match tactical roles and a two-center-forward indicator. Substitute role weights come from the player's starting-role history. Match context includes venue and each team's centered possession and defensive rates. Shots conceded per match and xG conceded per shot are computed with the focal match left out (LMO). Role × team possession terms allow a change in possession to shift expected output differently across roles. Observed possession is a match-context control.
+
+**Prediction.** Leave-one-club-out cross-validation (LOCO-CV) holds out each of 160 clubs. We use $\mathrm{xxG}_{ij}^{(k)}=\widehat\mu_{ij}^{(k)}$ from the held-out predictions. For player $i$, $\mathrm{xxG}_i=\sum_j(\widehat\mu_{ij}^{(\mathrm{off})}+\widehat\mu_{ij}^{(\mathrm{on})})$. The 264,002 appearances link to 9,538 player-season records. Same-fold season-level PPML fills the 87 unlinked records in the 9,625-row analysis panel. Season and player rates divide aggregated totals by FBref $M_{90}$.
+
+Because $\mathrm{xG}=\mathrm{xG}_{\mathrm{off}}+\mathrm{xG}_{\mathrm{on}}$, net goal contribution has an exact three-way split.
+
+$$
+ G_{\mathrm{np}}-\mathrm{xxG}
+ =\underbrace{(\mathrm{xG}_{\mathrm{off}}-\mathrm{xxG}_{\mathrm{off}})}_{\text{Off-ball creation}}
+ +\underbrace{(\mathrm{xG}_{\mathrm{on}}-\mathrm{xxG}_{\mathrm{on}})}_{\text{On-ball creation}}
+ +\underbrace{(G_{\mathrm{np}}-\mathrm{xG})}_{\text{Finishing}} .
+$$
+
+The first two terms sum to $\mathrm{xG}-\mathrm{xxG}$, the chance-creation surplus relative to the fitted role and context baseline.
+
+# Ten-Season Findings and Featured Players
+
+Ronaldo leads the featured players in chance creation and in net contribution despite a modest finishing surplus. Messi and Haaland combine positive creation with stronger finishing. Núñez illustrates the reverse trade-off. His large creation surplus is outweighed by below-expectation finishing in the observed window.
+
+```{r figures-creation}
+report_figure("fig04", "Chance creation versus finishing, in goals per 90 minutes.", "en", .86)
+report_figure("fig05", "Off-ball versus on-ball creation, in goals per 90 minutes.", "en", .86)
+```
+
+Messi has the largest on-ball surplus among the eight featured players. Ronaldo's distinctive advantage is off the ball. Both produce positive surpluses in each creation component.
+
+## Eight featured players
+
+Ronaldo adds $+0.377$ goals per 90 above the baseline, of which $+0.324$ comes from off-ball creation. Haaland ($+0.267$) and Messi ($+0.256$) form the next tier. Messi leads the eight in finishing ($+0.094$) and on-ball creation ($+0.069$). Lewandowski's high raw scoring rate accompanies a smaller net surplus ($+0.128$), including a slightly negative finishing component.
+
+```{r figures-stars}
+report_figure("fig08", "Three-way decomposition for eight featured players.", "en", .88)
+report_figure("fig09", "Season trajectories for the same players. Years mark season ends.", "en", .90)
+```
+
+The season profiles qualify the career summaries. Messi's finishing falls in his two Ligue 1 seasons while his on-ball contribution persists. Ronaldo's earlier off-ball peaks stand out, and both he (2014/15) and Lewandowski (2020/21) exceed $+0.7$ net goals per 90 in a single season. Haaland contributes five observed seasons, so his average covers a different career stage.
+
+## Messi and Ronaldo among long-term attacking peers
+
+The main peer pool (\texttt{front3\_100}) contains 266 11footy front-three players with at least 100 full-match equivalents. Each $z=(v-\bar v)/s$ compares a player's per-90 value with the peer mean and standard deviation for the same component. The four axes are standardized separately.
+
+```{r figure-zscores}
+report_figure("fig08e", "Four standardized dimensions in the unweighted front-three pool ($n=266$).", "en")
+```
+
+```{r table-peers}
+peer_table(
+  d, zh,
+  note = "Thresholds are in 90-minute equivalents. Weights are career minutes. Each cell gives Ronaldo / Messi."
+)
+```
+
+Ronaldo ranks first for off-ball creation in the reference pool and Messi ranks second for on-ball creation. Weighting by minutes reduces the size of some gaps. Lowering the minutes threshold or admitting other positions changes the reference distribution. The same ordering of the two players holds on all four dimensions across the five displayed specifications.
+
+## Where the two players sit in the distributions
+
+The raw distributions show the scale behind the standardized scores. Both players sit in the right tail for net goal contribution. Ronaldo reaches the upper end of off-ball creation, and Messi lies close to the upper end of on-ball creation and well into the right tail for finishing.
+
+```{r figure-peer-distributions}
+report_distributions("Net contribution, off-ball creation, on-ball creation and finishing (left to right, then top to bottom). All four panels use the same 266-player reference pool.", "en")
+```
+
+The panels use different horizontal scales. A high standardized score can come from a small absolute surplus in a low-variance dimension. Empirical ranks describe the observed peer pool, and the scores are descriptive comparisons without Gaussian tail-probability assumptions.
+
+# Model Validation, Robustness and Residual Diagnostics
+
+## Match-level PPML
+
+```{r table-ppml}
+ppml_table(
+  d, zh,
+  note = sprintf(
+    "$R^2$ and RMSE use minutes-weighted per-90 rates for club holdouts. The sum ratio is predicted over observed totals. Adjusted GVIF is $\\mathrm{GVIF}^{1/(2\\,\\mathrm{df})}$. Dispersion and influence diagnostics come from the full fits. Refitting with My\\_xG gives career net contribution $r$ of %s and $\\rho$ of %s over %s players.",
+    fmt(d$xg_source$pearson_r, 4),
+    fmt(d$xg_source$spearman_rho, 4),
+    format(d$xg_source$n_players, big.mark = ",")
+  )
+)
+```
+
+Off-ball xG has match $R^2=0.122$ and season $R^2=0.680$. Individual matches contain few, variable shots, and omitting player identity leaves persistent creation in $\mathrm{xG}-\mathrm{xxG}$. Aggregation reduces match noise. Raw goals and native xG totals give unweighted $R^2$ of `r fmt(d$r2["season", "r2"], 6)` over `r format(d$r2["season","n"], big.mark=",")` player-seasons (club stints combined) and `r fmt(d$r2["career", "r2"], 6)` over `r format(d$r2["career","n"], big.mark=",")` player career totals. For the original `r format(d$r2["stint","n"], big.mark=",")` club-player-season rows it is `r fmt(d$r2["stint", "r2"], 6)`. These are squared correlations of realized totals, including shared exposure and shot volume.
+
+```{r figure-ppml-diagnostics}
+report_figure("diag05", "Off-ball PPML diagnostics on 264,002 appearances.", "en", .88,
+              "Residuals vs fitted, deviance Q--Q, scale--location, and leverage with Cook's contours.")
+```
+
+Near-unit aggregate calibration coexists with a maximum role × possession cell bias of 0.059 xG per 90 for the off-ball fit. Dispersion is below one for fractional xG and above one for shot counts. The Q–Q deviations and changing spread support assessing the conditional mean without a Gaussian residual assumption.
+
+
+
+## My\_xG model selection and specification
+
+```{r table-my-xg}
+myxg_table(
+  d, zh,
+  note = sprintf(
+    "Predictive scores use ten season holdouts. BIC uses the full fit. Calibration is total predicted divided by observed goals. The link test uses a squared fitted logit term. Bins in band are the share of 40 equal-frequency probability bins with mean residual within $\\pm 2$ SE. Dashes mark models outside this residual comparison. M5 has decile ECE %s, Dunn--Smyth KS $D$ of %s and maximum adjusted GVIF %s.",
+    fmt(diagnostic_value(d, "My_xG_M5_Main", "Hosmer_Lemeshow", "ece_10decile"), 4),
+    fmt(d$ds_ks, 5),
+    fmt(diagnostic_value(d, "My_xG_M5_Main", "Multicollinearity", "max_gvif_adj"))
+  )
+)
+```
+
+M1 uses linear geometry. M2 adds body part and situation, M3 uses splines, M4a and M4b add the two header interactions in turn, and M5 adds the preceding action. M5 improves prediction across all reported scores. The Pregibon test falls below the 5% threshold for M2. M5 gives $p=0.088$. The probability-bin pass rate rises from 42.5% to 85.0%, with remaining deviations indicating local calibration error.
+
+```{r figure-binned}
+report_figure("diag04", "My\\_xG binned residuals and the change from linear geometry to the M5 specification.", "en",
+              legend = "M5 probability bins (left), and M2 dashed vs M5 solid by shot distance to 35 m (right).")
+```
+
+Close aggregate calibration can coexist with systematic errors over a narrower range of probabilities or distances.
+
+## Randomized quantile residuals and influence
+
+The Dunn–Smyth transform draws a uniform value between the fitted Bernoulli CDF just below and at the observed outcome, then applies the inverse normal CDF (Dunn and Smyth, 1996). The resulting Q–Q comparison is close to standard normal. The residuals use held-out probabilities, pooled across seasons. We treat $D$ as a descriptive distance given dependence within matches and players.
+
+```{r figure-logit-diagnostics}
+report_figure("diag06", "Four-panel M5 diagnostic summary.", "en",
+              legend = "Dunn--Smyth Q--Q, residuals vs My\\_xG, Pearson residuals vs leverage, and adjusted GVIF.")
+```
+
+Adjusted GVIF peaks for the header × angle term. Maximum leverage is `r fmt(diagnostic_value(d, "My_xG_M5_Main", "Leverage_Influence", "max_hat"), 5)` and maximum Cook's $D$ is `r fmt(diagnostic_value(d, "My_xG_M5_Main", "Leverage_Influence", "max_cooks_d"), 5)`. The Pearson residual spread varies with the predicted probability, as expected for Bernoulli outcomes. Clustered standard errors are up to $1.18\times$ the model-based values by match and $1.21\times$ by player. Good pooled calibration and a close Q–Q fit leave room for the bin-level deviations in Figure 10.
+
+## Variance, repeatability and club transfers
+
+For net contribution $T=C_{\mathrm{off}}+C_{\mathrm{on}}+F$, component $U$ has share $\operatorname{Cov}(U,T)/\operatorname{Var}(T)$. This allocates co-movement and sums exactly to one. The match panel and the 2015/16 StatsBomb possession sample use different observation units, but both put about half of net variation in creation and about half in finishing.
+
+```{r table-validation}
+validation_table(d, zh)
+```
+
+```{r figure-variance}
+report_figure("fig10", "Exact covariance shares for the main match-based and supplemental possession-based decompositions.", "en", .64)
+```
+
+Across 5,350 adjacent-season pairs, excess creation is substantially more repeatable than finishing. The transfer regressions relate the player's change in rate to the change in club points per match across 1,238 pairs. The adjusted creation slope is close to zero on this proxy. This supports reduced sensitivity to club strength as measured here. The analysis is observational, and a separate possession-change regression still detects residual association.
+
+# Conclusion, Limitations and Reflections
+
+1. **Goals above xG omit chance creation.** They discard real differences in scoring output attributable to getting shots and mix shot execution with sampling variation and goalkeeping.
+2. **A match-level PPML baseline separates getting chances from taking them.** Off-ball creation, on-ball creation and finishing add to the excess goals over a role- and context-adjusted baseline.
+3. **Messi and Ronaldo sit at the extremes of the long-term attacking distribution along different paths.** Ronaldo excels most off the ball, while Messi stands out on the ball and in finishing.
+
+## Data reconciliation
+
+- Combined Understat's older \texttt{h\_a} and newer \texttt{home\_away} fields and checked completeness.
+- Assigned \texttt{Rebound} and \texttt{Aerial} to off-ball creation even with missing assist IDs.
+- Mapped Understat coordinates piecewise to $105\times68$ m using penalty-spot and box-line landmarks.
+- Reconciled league, season, teams and shot records to align all 18,083 regular-season matches with 11footy.
+
+## Limits and priorities
+
+**Limits.** The match baseline has lineup and context data but lacks detailed attacking-sequence events. The sample covers the big five leagues from 2014/15 through 2023/24, excluding the Champions League and the earlier years of Messi's and Ronaldo's careers. Possession and defensive rates only approximate tactics, including how teams funnel shots to one player and how off-ball runs draw defenders away.
+
+**Priority inputs.** (1) Shot freeze frames or tracking coordinates would distinguish defensive obstruction, pressure and goalkeeper position. (2) Full-period shot-level PSxG would separate execution from the outcome remainder. (3) Exogenous pre-match team-strength and tactical variables, such as market-implied strength and prior-match attacking patterns, would sharpen context adjustment while reducing reliance on contemporaneous outcomes.
+
+Finishing is only one angle on striker performance. Direct free kicks, hold-up play, playmaking and movement that frees teammates also matter when evaluating a forward.
+
+## Data sources and references
+
+Understat supplies shot events and native xG. FBref supplies minutes and seasonal PSxG. 11footy supplies lineups and appearances. StatsBomb Open Data supplies the possession and freeze-frame checks, and FotMob supplies the European PSxG comparison. The [GitHub project repository](https://github.com/cold-coco-cola/striker-xg-xxg-analysis) hosts the replication files under \texttt{cold-coco-cola/striker-xg-xxg-analysis}.
+
+\begingroup\small\setlength{\parskip}{2pt}
+
+Rathke, A. (2017). [An examination of expected goals and shot efficiency in soccer](https://doi.org/10.14198/jhse.2017.12.Proc2.05). *J. Hum. Sport Exerc.*, 12, S514–S529.
+
+Robberechts, P., and Davis, J. (2020). [How data availability affects the ability to learn good xG models](https://doi.org/10.1007/978-3-030-64912-8_2). *MLSA*, 17–27.
+
+Davis, J., and Robberechts, P. (2024). [Biases in expected goals models confound finishing ability](https://arxiv.org/abs/2401.09940). arXiv:2401.09940.
+
+Santos Silva, J. M. C., and Tenreyro, S. (2006). [The log of gravity](https://doi.org/10.1162/rest.88.4.641). *Rev. Econ. Stat.*, 88, 641–658.
+
+Dunn, P. K., and Smyth, G. K. (1996). [Randomized quantile residuals](https://doi.org/10.1080/10618600.1996.10474708). *J. Comput. Graph. Stat.*, 5, 236–244.
+
+\endgroup

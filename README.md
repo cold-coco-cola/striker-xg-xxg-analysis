@@ -8,9 +8,8 @@
 - 先用透明逻辑回归建出参考 **`My_xG`**（10 折留一赛季交叉验证）并与原生 `Understat xG` 逐脚对比，确立统一主口径；
 - 主线基于 `11footy` 赛前首发战术角色与比赛级对数联结准泊松模型（PPML）估计同条件基线 **`xxG`**，将球员净进球贡献精确拆为**无球创造、有球自创、射门把握效率**三部分，并配套**长期锋线同侪标准分**、**方差贡献与跨队转会稳健性检验**、**全流程模型残差诊断**与 **StatsBomb 细粒度补充实验**。
 
-- **完整实证手册**包含全部方法推导、实证解读与 35 张图。[中文手册](docs/STRIKER_EVALUATION_GUIDE.md) · [English guide](docs/STRIKER_EVALUATION_GUIDE.en.md)
-- **PDF 下载** · [中文 PDF](docs/pdf/striker_evaluation_guide_zh.pdf) · [English PDF](docs/pdf/striker_evaluation_guide_en.pdf)
-- 可选阅读 · [中文课程汇报幻灯片](output/striker_evaluation_presentation.pptx)
+- **完整实证手册**（7 章全部方法推导、实证解读与 35 张图）：[中文手册](docs/STRIKER_EVALUATION_GUIDE.md) · [English guide](docs/STRIKER_EVALUATION_GUIDE.en.md) ｜ **完整 PDF**：[中文 PDF](docs/pdf/striker_evaluation_guide_zh.pdf) · [English PDF](docs/pdf/striker_evaluation_guide_en.pdf)
+- **10 页精简学术报告**（适合快速通读与打印，含全部核心图表与模型诊断表）：[中文版 PDF](course_report/striker_report_zh.pdf) · [English PDF](course_report/striker_report_en.pdf)
 
 ---
 
@@ -62,13 +61,14 @@ striker-xg-xxg-analysis/
 │   ├── STRIKER_EVALUATION_GUIDE.md    # 中文实证手册
 │   ├── STRIKER_EVALUATION_GUIDE.en.md # 英文实证手册
 │   ├── DATA_MANUAL.md                 # 数据集字典与清洗说明
-│   └── pdf/                           # 中/英双语完整手册 PDF
+│   └── pdf/                           # 完整手册双语 PDF
+├── course_report/                     # 10 页精简学术报告（中/英 R Markdown 源码与 PDF）
 ├── requirements.txt                  # 核心 Python 依赖
 ├── CITATION.cff                      # 项目引用信息
-├── run_all.R                         # 依次执行 9 个 R 分析与诊断脚本
+├── run_all.R                         # 依次执行 9 个 R 分析与诊断脚本（同步生成中/英主图）
 ├── assets/avatars/                   # 球星头像与署名
-├── R/                                # 分析、诊断与公共函数
-├── scripts/                          # 数据准备、英文图渲染与 PDF 排版脚本（含 pdf_templates/）
+├── R/                                # 分析、诊断与公共函数（00–09b + helpers.R）
+├── scripts/                          # 数据下载、11footy 提取、头像裁切与手册 PDF 编译脚本
 ├── output/
 │   ├── figures/                      # 240 dpi 图表
 │   │   ├── en/                       # 24 张英文主线图
@@ -108,11 +108,11 @@ pip install -r requirements.txt
 python scripts/download_datasets.py --tier all
 Rscript run_all.R
 
-# 可选：渲染 24 张英文主线图
-Rscript scripts/render_en_figures.R
-
-# 可选：重新编译中/英双语 PDF（需要 Pandoc 与 XeLaTeX）
+# 可选：重新编译完整手册双语 PDF（需要 Pandoc 与 XeLaTeX）
 python scripts/build_pdf.py
+
+# 可选：重新编译 10 页精简学术报告（需要 rmarkdown + XeLaTeX）
+Rscript course_report/render_reports.R
 ```
 
 以上命令均在仓库根目录运行。只需补齐阵容库时，可用 `python scripts/download_datasets.py --tier 11footy`。如已有缓存，可单独重跑脚本，例如 `Rscript R/06_player_case_comparison.R`。

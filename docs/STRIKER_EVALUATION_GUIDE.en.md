@@ -459,5 +459,5 @@ The analysis uses R 4.6.1 and the shared [helpers.R](../R/helpers.R) library. Th
 | [run_all.R](../run_all.R) | Reproducibility | Runs the 9 analysis and diagnostic scripts above in order | Full set of tables and figures |
 | [extract_11footy_matches.py](../scripts/extract_11footy_matches.py) | SQLite extraction | Extracts regular-season fixtures, starting lineups, and player minutes | 11footy_player_matches_10yr.csv, 11footy_fixtures_10yr.csv |
 | [fetch_player_avatars.py](../scripts/fetch_player_avatars.py) | Player portraits | Downloads and crops openly licensed Wikimedia Commons portraits of the 8 featured players | assets/avatars/*.png, [ATTRIBUTION.md](../assets/avatars/ATTRIBUTION.md) |
-| [render_en_figures.R](../scripts/render_en_figures.R) | English figures | Renders English versions of the main analysis figures | 24 main figures in output/figures/en/ |
-| [build_pdf.py](../scripts/build_pdf.py) | Bilingual PDFs | Compiles both guide PDFs with Pandoc and XeLaTeX | [Chinese PDF](pdf/striker_evaluation_guide_zh.pdf), [English PDF](pdf/striker_evaluation_guide_en.pdf) |
+| [build_pdf.py](../scripts/build_pdf.py) | Full-guide PDFs | Compiles both full guide PDFs with Pandoc and XeLaTeX | [Chinese PDF](pdf/striker_evaluation_guide_zh.pdf), [English PDF](pdf/striker_evaluation_guide_en.pdf) |
+| [render_reports.R](../course_report/render_reports.R) | Concise reports | Compiles 10-page academic reports with `rmarkdown` and XeLaTeX | [Chinese PDF](../course_report/striker_report_zh.pdf), [English PDF](../course_report/striker_report_en.pdf) |

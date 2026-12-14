@@ -1,0 +1,56 @@
+\usepackage[AutoFakeBold=false]{xeCJK}
+\setCJKmainfont[AutoFakeBold=1.8,ItalicFont=SimSun]{SimSun}
+\setCJKsansfont{Microsoft YaHei}
+\setCJKmonofont{SimSun}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[flushleft]{threeparttable}
+\usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=space,skip=4pt}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\abstractname}{摘要}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt plus 1pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{6pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{6pt plus 2pt minus 2pt}
+\renewcommand{\topfraction}{0.90}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.72}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\widowpenalty=10000
+\clubpenalty=10000
+\pagestyle{plain}
+\raggedbottom
+\tracinglostchars=2
+\AtBeginDocument{\setstretch{1.16}}
+\makeatletter
+\newcommand{\subtitle}[1]{%
+  \apptocmd{\@title}{\par\vspace{3pt}{\normalfont\sffamily\large #1\par}}{}{}}
+\renewcommand{\@maketitle}{%
+  \begin{center}
+    {\LARGE\sffamily\bfseries \@title\par}%
+    \vspace{7pt}%
+    {\normalsize \@author\par}%
+    \vspace{3pt}%
+    {\small \@date\par}%
+  \end{center}\vspace{2pt}%
+}
+\renewenvironment{abstract}{%
+  \par\small\noindent{\sffamily\bfseries \abstractname}\enspace
+}{\par\vspace{3pt}}
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {-3.25ex \@plus -1ex \@minus -.2ex}{1.5ex \@plus .2ex}%
+  {\normalfont\Large\sffamily\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {-2.5ex \@plus -.75ex \@minus -.2ex}{.8ex \@plus .2ex}%
+  {\normalfont\large\sffamily\bfseries}}
+\makeatother

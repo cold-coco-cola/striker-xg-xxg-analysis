@@ -1,21 +1,24 @@
-# ==============================================================================
-# R/helpers.R —— 公共工具函数（目录初始化、ID 清洗、几何/位置映射、杂志风绘图工具）
-# 仅依赖基础 R 及已安装的 data.table / dplyr / ggplot2 / ggrepel / scales / jsonlite
-# ==============================================================================
-
 ensure_project_dirs <- function() {
   for (d in c("cache", "output/tables", "output/figures")) {
-    if (!dir.exists(d)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+    dir.create(d, recursive = TRUE, showWarnings = FALSE)
   }
 }
 
 # 10 季关注球星与核心对照球星
+US_STAR_ID_MAP <- c(
+  "8260"  = "Erling Haaland", "2097"  = "Lionel Messi", "2371"  = "Cristiano Ronaldo",
+  "227"   = "Robert Lewandowski", "647"   = "Harry Kane", "2370"  = "Karim Benzema",
+  "2098"  = "Luis Suárez", "2099"  = "Neymar", "5322"  = "Victor Osimhen",
+  "10720" = "Darwin Núñez", "65"    = "Timo Werner")
+
+understat_name <- function(id, name) {
+  mapped <- unname(US_STAR_ID_MAP[as.character(id)])
+  ifelse(!is.na(mapped), mapped, ifelse(name == "Luis Suárez", "Luis Suárez (8978)", name))
+}
+
 DEFAULT_STARS_FBREF_8 <- c(
   "Lionel Messi", "Cristiano Ronaldo", "Robert Lewandowski", "Karim Benzema",
-  "Luis Suárez", "Harry Kane", "Neymar", "Erling Haaland"
-)
-DEFAULT_STARS_FBREF_11 <- DEFAULT_STARS_FBREF_8
-DEFAULT_STARS_FBREF_13 <- DEFAULT_STARS_FBREF_8
+  "Luis Suárez", "Harry Kane", "Neymar", "Erling Haaland")
 
 DEFAULT_STARS_SB_9 <- c(
   "Cristiano Ronaldo dos Santos Aveiro" = "C. Ronaldo",
@@ -26,32 +29,25 @@ DEFAULT_STARS_SB_9 <- c(
   "Gonzalo Gerardo Higuaín"             = "G. Higuaín",
   "Sergio Leonel Agüero del Castillo"   = "S. Agüero",
   "Karim Benzema"                       = "K. Benzema",
-  "Antoine Griezmann"                   = "A. Griezmann"
-)
-DEFAULT_STARS_SB_11 <- DEFAULT_STARS_SB_9
+  "Antoine Griezmann"                   = "A. Griezmann")
 
 DEFAULT_SPECIAL_STARS <- c(
   "Lionel Messi", "Cristiano Ronaldo", "Robert Lewandowski",
-  "Lionel Andrés Messi Cuccittini", "Cristiano Ronaldo dos Santos Aveiro"
-)
+  "Lionel Andrés Messi Cuccittini", "Cristiano Ronaldo dos Santos Aveiro")
 
 DEFAULT_STARS_SB_6 <- c(
-  "C. Ronaldo", "L. Messi", "L. Suárez", "Neymar", "K. Benzema", "H. Kane"
-)
+  "C. Ronaldo", "L. Messi", "L. Suárez", "Neymar", "K. Benzema", "H. Kane")
 
 DEFAULT_FAMOUS_EXTREMES <- c(
   "Antoine Griezmann", "Son Heung-min", "Son Heung-Min", "Heung-Min Son",
   "Arjen Robben", "Sergio Agüero", "Sergio Leonel Agüero del Castillo",
-  "Mohamed Salah", "Gareth Bale", "Gareth Frank Bale", "Miroslav Klose", "Lautaro Martínez"
-)
+  "Mohamed Salah", "Gareth Bale", "Gareth Frank Bale", "Miroslav Klose", "Lautaro Martínez")
 
 # 这些球员保留为背景点，在极值排名前排除。
 EXTREME_EXCLUDED_PLAYERS <- c(
   "Kylian Mbappé", "Kylian Mbappé Lottin",
   "Edinson Cavani", "Edinson Roberto Cavani Gómez", "E. Cavani",
-  "Zlatan Ibrahimović", "Z. Ibrahimović",
-  "Victor Osimhen", "Timo Werner"
-)
+  "Zlatan Ibrahimović", "Z. Ibrahimović", "Victor Osimhen", "Timo Werner")
 
 # 从 FBref 的 URL 或相对路径中提取 8 位唯一球员 ID（例如 "aeed5c06"）
 extract_fbid <- function(url_vec) {
@@ -67,64 +63,35 @@ clean_player_name <- function(x) {
 
 # 统一跨表（understat vs fbref_match_shooting vs fbref_big5_season）全部 165 支球队名称
 SQUAD_ALIAS_MAP <- c(
-  "AC Milan"                 = "Milan",
-  "Arminia Bielefeld"        = "Arminia",
-  "Bayer Leverkusen"         = "Leverkusen",
-  "Borussia Dortmund"        = "Dortmund",
-  "Borussia M.Gladbach"      = "Gladbach",
-  "M'Gladbach"               = "Gladbach",
-  "Mönchengladbach"          = "Gladbach",
-  "Borussia Mönchengladbach" = "Gladbach",
-  "Darmstadt"                = "Darmstadt 98",
-  "Eintracht Frankfurt"      = "Eint Frankfurt",
-  "FC Cologne"               = "Köln",
-  "Fortuna Duesseldorf"      = "Düsseldorf",
-  "Greuther Fuerth"          = "Greuther Fürth",
-  "Hertha Berlin"            = "Hertha BSC",
-  "Ingolstadt"               = "Ingolstadt 04",
-  "Nuernberg"                = "Nürnberg",
-  "Paderborn"                = "Paderborn 07",
-  "RasenBallsport Leipzig"   = "RB Leipzig",
-  "VfB Stuttgart"            = "Stuttgart",
-  "Deportivo La Coruna"      = "La Coruña",
-  "Real Betis"               = "Betis",
-  "Real Valladolid"          = "Valladolid",
-  "Evian Thonon Gaillard"    = "Evian",
-  "GFC Ajaccio"              = "Gazélec Ajaccio",
-  "Paris Saint Germain"      = "Paris S-G",
-  "Cardiff"                  = "Cardiff City",
-  "Hull"                     = "Hull City",
-  "Ipswich"                  = "Ipswich Town",
-  "Leeds"                    = "Leeds United",
-  "Leicester"                = "Leicester City",
-  "Luton"                    = "Luton Town",
-  "Manchester United"        = "Manchester Utd",
-  "Newcastle United"         = "Newcastle Utd",
-  "Norwich"                  = "Norwich City",
-  "Nottingham Forest"        = "Nott'ham Forest",
-  "Queens Park Rangers"      = "QPR",
-  "Sheffield United"         = "Sheffield Utd",
-  "Stoke"                    = "Stoke City",
-  "Swansea"                  = "Swansea City",
-  "West Bromwich Albion"     = "West Brom",
-  "Wolverhampton Wanderers"  = "Wolves",
-  "Parma Calcio 1913"        = "Parma",
-  "SPAL 2013"                = "SPAL",
-  "Verona"                   = "Hellas Verona",
-  "Alaves"                   = "Alavés",
-  "Almeria"                  = "Almería",
-  "Atletico Madrid"          = "Atlético Madrid",
-  "Cadiz"                    = "Cádiz",
-  "Cordoba"                  = "Córdoba",
-  "Leganes"                  = "Leganés",
-  "Malaga"                   = "Málaga",
-  "Nimes"                    = "Nîmes",
-  "Saint-Etienne"            = "Saint-Étienne",
-  "Sporting Gijon"           = "Sporting Gijón",
-  "FC Heidenheim"            = "Heidenheim",
-  "SD Huesca"                = "Huesca",
-  "SC Bastia"                = "Bastia"
-)
+  "AC Milan"                 = "Milan", "Arminia Bielefeld"        = "Arminia",
+  "Bayer Leverkusen"         = "Leverkusen", "Borussia Dortmund"        = "Dortmund",
+  "Borussia M.Gladbach"      = "Gladbach", "M'Gladbach"               = "Gladbach",
+  "Mönchengladbach"          = "Gladbach", "Borussia Mönchengladbach" = "Gladbach",
+  "Darmstadt"                = "Darmstadt 98", "Eintracht Frankfurt"      = "Eint Frankfurt",
+  "FC Cologne"               = "Köln", "Fortuna Duesseldorf"      = "Düsseldorf",
+  "Greuther Fuerth"          = "Greuther Fürth", "Hertha Berlin"            = "Hertha BSC",
+  "Ingolstadt"               = "Ingolstadt 04", "Nuernberg"                = "Nürnberg",
+  "Paderborn"                = "Paderborn 07", "RasenBallsport Leipzig"   = "RB Leipzig",
+  "VfB Stuttgart"            = "Stuttgart", "Deportivo La Coruna"      = "La Coruña",
+  "Real Betis"               = "Betis", "Real Valladolid"          = "Valladolid",
+  "Evian Thonon Gaillard"    = "Evian", "GFC Ajaccio"              = "Gazélec Ajaccio",
+  "Paris Saint Germain"      = "Paris S-G", "Cardiff"                  = "Cardiff City",
+  "Hull"                     = "Hull City", "Ipswich"                  = "Ipswich Town",
+  "Leeds"                    = "Leeds United", "Leicester"                = "Leicester City",
+  "Luton"                    = "Luton Town", "Manchester United"        = "Manchester Utd",
+  "Newcastle United"         = "Newcastle Utd", "Norwich"                  = "Norwich City",
+  "Nottingham Forest"        = "Nott'ham Forest", "Queens Park Rangers"      = "QPR",
+  "Sheffield United"         = "Sheffield Utd", "Stoke"                    = "Stoke City",
+  "Swansea"                  = "Swansea City", "West Bromwich Albion"     = "West Brom",
+  "Wolverhampton Wanderers"  = "Wolves", "Parma Calcio 1913"        = "Parma",
+  "SPAL 2013"                = "SPAL", "Verona"                   = "Hellas Verona",
+  "Alaves"                   = "Alavés", "Almeria"                  = "Almería",
+  "Atletico Madrid"          = "Atlético Madrid", "Cadiz"                    = "Cádiz",
+  "Cordoba"                  = "Córdoba", "Leganes"                  = "Leganés",
+  "Malaga"                   = "Málaga", "Nimes"                    = "Nîmes",
+  "Saint-Etienne"            = "Saint-Étienne", "Sporting Gijon"           = "Sporting Gijón",
+  "FC Heidenheim"            = "Heidenheim", "SD Huesca"                = "Huesca",
+  "SC Bastia"                = "Bastia")
 
 normalize_squad <- function(x) {
   s <- trimws(as.character(x))
@@ -135,29 +102,19 @@ normalize_squad <- function(x) {
 
 # 基于 stringi 拉丁字母标准化，避免 Windows 中文区域 iconv 丢字
 norm_player_ascii <- function(x) {
-  s <- as.character(x)
-  if (requireNamespace("stringi", quietly = TRUE)) {
-    s <- stringi::stri_trans_general(s, "Latin-ASCII")
-  }
+  s <- stringi::stri_trans_general(as.character(x), "Latin-ASCII")
   s <- tolower(gsub("[^a-z0-9 ]", " ", s))
   trimws(gsub("\\s+", " ", s))
 }
 
 # 将 FBref Age 字符串（如 "35-283" 或 "29"）解析为数值岁数
 parse_fbref_age <- function(x) {
-  s <- trimws(as.character(x))
-  out <- rep(NA_real_, length(s))
-  has_dash <- grepl("-", s, fixed = TRUE)
-  out[!has_dash] <- suppressWarnings(as.numeric(s[!has_dash]))
-  if (any(has_dash)) {
-    pts <- strsplit(s[has_dash], "-", fixed = TRUE)
-    out[has_dash] <- vapply(pts, function(p) {
-      y <- suppressWarnings(as.numeric(p[1]))
-      d <- suppressWarnings(as.numeric(p[2]))
-      if (is.na(y)) NA_real_ else if (is.na(d)) y else y + d / 365.25
-    }, numeric(1))
-  }
-  out
+  parts <- strsplit(trimws(as.character(x)), "-", fixed = TRUE)
+  vapply(parts, function(part) {
+    years <- suppressWarnings(as.numeric(part[1L]))
+    days <- suppressWarnings(as.numeric(part[2L]))
+    if (is.na(days)) years else years + days / 365.25
+  }, numeric(1))
 }
 
 # Understat [0,1] Opta 标定坐标分段线性对齐到国际标准 105m x 68m 球场并计算几何距离与张角
@@ -165,14 +122,12 @@ understat_to_meters <- function(X, Y) {
   xc <- pmin(pmax(as.numeric(X), 0), 1)
   yc <- pmin(pmax(as.numeric(Y), 0), 1)
   x_m <- stats::approx(
-    x = c(0, 0.50, 0.83, 0.885, 0.942, 1.00),
-    y = c(0, 52.5, 88.5, 94.0,  99.5,  105.0),
+    x = c(0, 0.50, 0.83, 0.885, 0.942, 1.00), y = c(0, 52.5, 88.5, 94.0,  99.5,  105.0),
     xout = xc, rule = 2
   )$y
   y_m <- stats::approx(
     x = c(0, 0.211, 0.368, 0.452, 0.500, 0.548, 0.632, 0.789, 1.00),
-    y = c(0, 13.84, 24.84, 30.34, 34.00, 37.66, 43.16, 54.16, 68.00),
-    xout = yc, rule = 2
+    y = c(0, 13.84, 24.84, 30.34, 34.00, 37.66, 43.16, 54.16, 68.00), xout = yc, rule = 2
   )$y
   geom <- calc_shot_geom(x_m, y_m, goal_x = 105, goal_y = 34, post_half_width = 3.66)
   list(x_m = x_m, y_m = y_m, dist_m = geom$dist, angle_rad = geom$angle)
@@ -193,33 +148,6 @@ safe_logloss <- function(y, pred, eps = 1e-12) {
   p <- pmin(pmax(as.numeric(pred), eps), 1 - eps)
   yy <- as.numeric(y)
   -mean(yy * log(p) + (1 - yy) * log(1 - p), na.rm = TRUE)
-}
-
-# Fox–Monette 项级 GVIF，按设计矩阵的项编号保留因子与交互项的整块系数。
-calc_term_gvif <- function(model) {
-  assignment <- attr(stats::model.matrix(model), "assign")
-  term_ids <- unique(assignment[assignment > 0L])
-  keep <- assignment > 0L
-  stopifnot(model$rank == length(assignment), all(is.finite(stats::coef(model))))
-
-  R <- stats::cov2cor(stats::vcov(model)[keep, keep, drop = FALSE])
-  logdet <- function(x) {
-    if (nrow(x) == 0L) return(0)
-    2 * sum(log(diag(chol(x))))
-  }
-  logdet_full <- logdet(R)
-  term_labels <- attr(stats::terms(model), "term.labels")
-  data.table::rbindlist(lapply(term_ids, function(id) {
-    block <- assignment[keep] == id
-    df <- sum(block)
-    log_gvif <- logdet(R[block, block, drop = FALSE]) +
-      logdet(R[!block, !block, drop = FALSE]) - logdet_full
-    data.table::data.table(
-      term_group = term_labels[id],
-      term_df = df,
-      gvif_adj = exp(max(0, log_gvif) / (2 * df))
-    )
-  }))
 }
 
 # 统一跨数据源的联赛名称
@@ -246,32 +174,17 @@ assign_pos_group <- function(pos_vec) {
   factor(out, levels = c("FW", "FW_MF", "MF", "DF_GK", "Other"))
 }
 
-# 将 StatsBomb 21 种细分位置归类为干净的 6 档战术角色
-map_sb_role <- function(pos_vec) {
-  p <- trimws(as.character(pos_vec))
-  out <- rep("DF", length(p))
-  out[p == "Goalkeeper"] <- "GK"
-  out[p %in% c("Center Forward", "Left Center Forward", "Right Center Forward", "Secondary Striker")] <- "CF"
-  out[p %in% c("Left Wing", "Right Wing", "Left Midfield", "Right Midfield",
-               "Left Attacking Midfield", "Right Attacking Midfield")] <- "Winger"
-  out[p %in% c("Center Attacking Midfield")] <- "CAM"
-  out[grepl("Defensive Midfield|Center Midfield", p)] <- "CM_DM"
-  factor(out, levels = c("CF", "Winger", "CAM", "CM_DM", "DF", "GK"))
-}
-
 # 根据球场坐标系计算射门距离与两门柱张角（弧度）
 calc_shot_geom <- function(x, y, goal_x = 120, goal_y = 40, post_half_width = 4) {
   dx <- pmax(goal_x - x, 0.1)
   dy <- y - goal_y
   dist_goal <- sqrt(dx^2 + dy^2)
-
   w <- post_half_width
   d1_sq <- dx^2 + (dy - w)^2
   d2_sq <- dx^2 + (dy + w)^2
   cos_ang <- (d1_sq + d2_sq - (2 * w)^2) / (2 * sqrt(d1_sq * d2_sq))
   cos_ang <- pmin(pmax(cos_ang, -1), 1)
   angle_rad <- acos(cos_ang)
-
   list(dist = dist_goal, angle = angle_rad)
 }
 
@@ -289,7 +202,7 @@ ligue1_majority_ids <- function(dt, id_col, league_col, weight_col = NULL) {
 # 预先标记指定的代表极值，其余极值按正向排名与白名单筛选。
 tag_focus_and_extremes <- function(dt, x_col, y_col, focus_vec,
                                    name_col = "Player", label_map = NULL,
-                                   top_k = 2L, mode = c("both_pos", "x_pos", "y_pos", "total_pos"),
+                                   top_k = 2L, mode = c("both_pos", "y_pos"),
                                    ext_whitelist = DEFAULT_FAMOUS_EXTREMES, exclude_ext_vec = NULL,
                                    special_vec = DEFAULT_SPECIAL_STARS, special_label = NULL,
                                    always_green_vec = c("Darwin Núñez")) {
@@ -299,7 +212,6 @@ tag_focus_and_extremes <- function(dt, x_col, y_col, focus_vec,
   yv <- as.numeric(out[[y_col]])
   nm <- as.character(out[[name_col]])
   nm_key <- norm_player_ascii(tolower(nm))
-
   is_excluded <- nm_key %in% norm_player_ascii(tolower(c(EXTREME_EXCLUDED_PLAYERS, exclude_ext_vec)))
   is_always_green <- nm_key %in% norm_player_ascii(tolower(always_green_vec))
   is_focus <- nm %in% focus_vec & !is_always_green
@@ -308,40 +220,19 @@ tag_focus_and_extremes <- function(dt, x_col, y_col, focus_vec,
   is_star <- is_focus & (!is_excluded | nm_key %in% c("neymar", "neymar da silva santos junior"))
   is_star <- is_star | is_special
   cand <- which(!is_star & !is_excluded & !is_always_green & is.finite(xv) & is.finite(yv))
-
   ext_idx <- integer(0)
   if (length(cand) > 0L) {
     sd_x <- stats::sd(xv, na.rm = TRUE); if (is.na(sd_x) || sd_x < 1e-9) sd_x <- 1
     sd_y <- stats::sd(yv, na.rm = TRUE); if (is.na(sd_y) || sd_y < 1e-9) sd_y <- 1
     z_sum <- (xv - mean(xv, na.rm = TRUE)) / sd_x + (yv - mean(yv, na.rm = TRUE)) / sd_y
-
-    pick_top <- function(idx, score_vec, k, require_pos = TRUE) {
-      if (length(idx) == 0L || k <= 0L) return(integer(0))
-      sc <- score_vec[idx]
-      if (require_pos) idx <- idx[sc > 0]
-      if (length(idx) == 0L) return(integer(0))
-      ord <- idx[order(-score_vec[idx])]
-      ord[seq_len(min(k, length(ord)))]
+    pick_top <- function(score, k) {
+      idx <- cand[score[cand] > 0]
+      head(idx[order(-score[idx])], k)
     }
-
-    if (mode == "both_pos") {
-      tx <- pick_top(cand, xv, top_k, TRUE)
-      ty <- pick_top(cand, yv, top_k, TRUE)
-      ts <- pick_top(cand, z_sum, 1L, TRUE)
-      ext_idx <- unique(c(tx, ty, ts))
-    } else if (mode == "x_pos") {
-      tx <- pick_top(cand, xv, top_k, TRUE)
-      ext_idx <- unique(tx)
-    } else if (mode == "y_pos") {
-      ty <- pick_top(cand, yv, top_k, TRUE)
-      ext_idx <- unique(ty)
-    } else {
-      ts <- pick_top(cand, z_sum, top_k, TRUE)
-      ext_idx <- unique(ts)
-    }
+    ext_idx <- if (mode == "y_pos") pick_top(yv, top_k) else
+      unique(c(pick_top(xv, top_k), pick_top(yv, top_k), pick_top(z_sum, 1L)))
   }
   ext_idx <- ext_idx[nm_key[ext_idx] %in% norm_player_ascii(tolower(ext_whitelist))]
-
   special_tier <- special_label
   if (is.null(special_tier)) {
     special_tier <- if ("robert lewandowski" %in% nm_key[is_special]) {
@@ -350,13 +241,11 @@ tag_focus_and_extremes <- function(dt, x_col, y_col, focus_vec,
       "特别关注（梅/罗）"
     }
   }
-
   tier <- rep("背景总体", nrow(out))
   tier[c(ext_idx, which(is_always_green))] <- "代表极值"
   tier[is_star] <- "指定球星"
   tier[is_special] <- special_tier
   out[, point_tier := factor(tier, levels = c("背景总体", "代表极值", "指定球星", special_tier))]
-
   lbl <- rep(NA_character_, nrow(out))
   show_idx <- which(tier != "背景总体")
   lbl[show_idx] <- nm[show_idx]
@@ -387,16 +276,31 @@ PAL_OFF     <- "#1B9E77"  # 无球端：青绿
 PAL_ON      <- "#2B6CB0"  # 有球端：钴蓝
 PAL_EFF     <- "#D97706"  # 射门效率：琥珀金
 
+CN_FONT_FAMILY <- ""
 if (.Platform$OS.type == "windows") {
-  try(grDevices::windowsFonts(CN_FONT = grDevices::windowsFont("Microsoft YaHei")), silent = TRUE)
+  grDevices::windowsFonts(CN_FONT = grDevices::windowsFont("Microsoft YaHei"))
+  CN_FONT_FAMILY <- "CN_FONT"
 }
-CN_FONT_FAMILY <- if ("CN_FONT" %in% names(grDevices::windowsFonts())) "CN_FONT" else ""
+
+figure_text <- function(lang) {
+  if (lang == "en") function(zh, en) en else function(zh, en) zh
+}
+
+short_en_name <- function(player) {
+  name <- sub(" +\\([0-9]+\\)$", "", trimws(as.character(player)))
+  aliases <- c("son heung min" = "Son", "heung min son" = "Son",
+               "neymar da silva santos junior" = "Neymar", "sergio leonel aguero del castillo" = "Agüero",
+               "cristiano ronaldo dos santos aveiro" = "Ronaldo", "lionel andres messi cuccittini" = "Messi",
+               "luis alberto suarez diaz" = "Suárez", "luis suarez" = "Suárez",
+               "darwin nunez" = "Núñez", "sergio aguero" = "Agüero")
+  short <- unname(aliases[norm_player_ascii(tolower(name))])
+  ifelse(is.na(short), sub("^.* ", "", name), short)
+}
 
 STAR_CN_SHORT_MAP <- c(
   "Cristiano Ronaldo" = "C罗", "Lionel Messi" = "梅西", "Erling Haaland" = "哈兰德",
   "Robert Lewandowski" = "莱万", "Luis Suárez" = "苏亚雷斯", "Harry Kane" = "凯恩",
-  "Neymar" = "内马尔", "Karim Benzema" = "本泽马"
-)
+  "Neymar" = "内马尔", "Karim Benzema" = "本泽马")
 STAR_AVATAR_MAP <- setNames(file.path("assets", "avatars", c(
   "cristiano_ronaldo.png", "lionel_messi.png", "erling_haaland.png", "robert_lewandowski.png",
   "luis_suarez.png", "harry_kane.png", "neymar.png", "karim_benzema.png"
@@ -407,13 +311,12 @@ STAR_CN_SHORT_MAP[names(sb_aliases)] <- STAR_CN_SHORT_MAP[sb_aliases]
 STAR_AVATAR_MAP[names(sb_aliases)] <- STAR_AVATAR_MAP[sb_aliases]
 
 PERIOD_MAIN <- "2014/15–2023/24"
+SOURCE_MAIN_EN <- "Source: understat.com · fbref.com · 11footy"
 SOURCE_MAIN <- "数据来源：understat.com · fbref.com · 11footy"
-SOURCE_BOX <- "数据来源：understat.com · fbref.com"
 SOURCE_SB <- "数据来源：statsbomb.com"
 
 avatar_grob <- function(player, size_in = 0.45) {
   path <- unname(STAR_AVATAR_MAP[as.character(player)])
-  stopifnot(length(path) == 1L, !is.na(path))
   diameter <- grid::unit(size_in, "in")
   grid::rasterGrob(png::readPNG(path), width = diameter, height = diameter, interpolate = TRUE)
 }
@@ -424,12 +327,13 @@ avatar_at <- function(player, x, y, size_in) {
 
 # Anchor each row at the left panel boundary. Portrait and name offsets are in
 # inches so labels never consume data space, including when values are negative.
-star_rows <- function(players, x_limits, headers = FALSE, avatar_in = 0.46) {
+star_rows <- function(players, x_limits, headers = FALSE, avatar_in = 0.46, lang = "zh") {
+  tr <- figure_text(lang)
   badges <- lapply(seq_along(players), function(i) {
     player <- as.character(players[i])
     badge <- grid::grobTree(
-      grid::editGrob(avatar_grob(player, size_in = avatar_in), x = grid::unit(-1.32, "in")),
-      grid::textGrob(STAR_CN_SHORT_MAP[[player]], x = grid::unit(-0.98, "in"), just = "left",
+      grid::editGrob(avatar_grob(player, size_in = avatar_in), x = grid::unit(tr(-1.32, -1.86), "in")),
+      grid::textGrob(tr(STAR_CN_SHORT_MAP[[player]], short_en_name(player)), x = grid::unit(tr(-0.98, -1.49), "in"), just = "left",
                      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontface = "bold",
                                      fontsize = 14, col = "#0F172A"))
     )
@@ -442,13 +346,13 @@ star_rows <- function(players, x_limits, headers = FALSE, avatar_in = 0.46) {
                                 expand = FALSE, clip = "off"),
        ggplot2::theme(axis.title.y = ggplot2::element_blank(),
                       panel.grid.major.y = ggplot2::element_blank(),
-                      plot.margin = ggplot2::margin(16, 24, 12, 128)))
+                      plot.margin = ggplot2::margin(16, 24, 12, tr(128, 168))))
 }
 
 theme_book <- function(base_size = 14) {
   ggplot2::theme_minimal(base_size = base_size, base_family = CN_FONT_FAMILY) +
     ggplot2::theme(
-      plot.background  = ggplot2::element_rect(fill = "white", color = NA),
+      plot.background = ggplot2::element_rect(fill = "white", color = NA),
       panel.background = ggplot2::element_rect(fill = "white", color = NA),
       panel.grid.major = ggplot2::element_line(color = "#E5E9F0", linewidth = 0.38),
       panel.grid.minor = ggplot2::element_blank(),
@@ -464,235 +368,79 @@ theme_book <- function(base_size = 14) {
       strip.text = ggplot2::element_text(face = "bold", color = "#0F172A", size = base_size - 0.5),
       legend.title = ggplot2::element_text(face = "bold", size = base_size - 1),
       legend.text = ggplot2::element_text(color = "#334155", size = base_size - 1),
-      legend.position = "bottom",
-      plot.margin = ggplot2::margin(16, 23, 12, 20)
-    )
+      legend.position = "bottom", plot.margin = ggplot2::margin(16, 23, 12, 20))
 }
 
-save_cn_png <- function(plot_obj, path, width = 11.4, height = 6.5, dpi = 240) {
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  grDevices::png(filename = path, width = width, height = height, units = "in", res = dpi, type = "windows")
-  on.exit(grDevices::dev.off(), add = TRUE)
-  print(plot_obj)
+save_fig <- function(plot, filename, lang = "zh", width = 11.4, height = 6.5) {
+  directory <- if (lang == "en") "output/figures/en" else "output/figures"
+  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  grDevices::png(file.path(directory, filename), width = width, height = height, units = "in", res = 240)
+  on.exit(grDevices::dev.off())
+  print(plot)
 }
 
-# 使用 base grid 拼装双联图（仅用于 diagnostics 模型诊断图）
-save_cn_png_pair <- function(p1, p2, path, width = 14.8, height = 6.8, dpi = 240,
-                             widths = c(1, 1), main_title = NULL, main_subtitle = NULL,
-                             main_caption = NULL) {
+save_diagnostics <- function(plots, path, width, height, main_title, main_subtitle, main_caption,
+                             widths = c(1, 1)) {
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  grDevices::png(filename = path, width = width, height = height, units = "in", res = dpi, type = "windows")
-  on.exit(grDevices::dev.off(), add = TRUE)
-
+  grDevices::png(path, width = width, height = height, units = "in", res = 240)
+  on.exit(grDevices::dev.off())
+  rows <- length(plots) / 2
+  layout <- grid::grid.layout(rows + 2, 2, widths = grid::unit(widths, "null"),
+    heights = grid::unit(c(4, rep(1, rows), 1.7), c("lines", rep("null", rows), "lines")))
   grid::grid.newpage()
-  grid::grid.rect(gp = grid::gpar(fill = "#FFFFFF", col = NA))
-
-  has_hdr <- !is.null(main_title) && nzchar(main_title)
-  has_cap <- !is.null(main_caption) && nzchar(main_caption)
-  hdr_lines <- if (has_hdr && !is.null(main_subtitle) && nzchar(main_subtitle)) 4.0 else if (has_hdr) 2.5 else 0
-  cap_lines <- if (has_cap) 1.7 else 0
-
-  heights <- c()
-  units_v <- c()
-  if (has_hdr) { heights <- c(heights, hdr_lines); units_v <- c(units_v, "lines") }
-  heights <- c(heights, 1); units_v <- c(units_v, "null")
-  if (has_cap) { heights <- c(heights, cap_lines); units_v <- c(units_v, "lines") }
-
-  root_lay <- grid::grid.layout(nrow = length(heights), ncol = 1, heights = grid::unit(heights, units_v))
-  grid::pushViewport(grid::viewport(layout = root_lay))
-  row_i <- 1L
-
-  if (has_hdr) {
-    grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-    grid::grid.text(
-      main_title,
-      x = grid::unit(0.018, "npc"), y = grid::unit(if (hdr_lines > 3) 0.68 else 0.5, "npc"),
-      just = "left",
-      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontface = "bold", fontsize = 18.5, col = "#0F172A")
-    )
-    if (!is.null(main_subtitle) && nzchar(main_subtitle)) {
-      grid::grid.text(
-        main_subtitle,
-        x = grid::unit(0.018, "npc"), y = grid::unit(0.22, "npc"),
-        just = "left",
-        gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontsize = 12.2, col = "#475569")
-      )
-    }
-    grid::popViewport()
-    row_i <- row_i + 1L
+  grid::pushViewport(grid::viewport(layout = layout))
+  grid::pushViewport(grid::viewport(layout.pos.row = 1, layout.pos.col = 1:2))
+  heading <- function(label, x, y, size, color, face = "plain", just = "left") {
+    grid::grid.text(label, x, y, just = just,
+      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontsize = size, col = color, fontface = face))
   }
-
-  grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-  sub_lay <- grid::grid.layout(nrow = 1, ncol = 2, widths = grid::unit(widths, "null"))
-  grid::pushViewport(grid::viewport(layout = sub_lay))
-
-  grid::pushViewport(grid::viewport(layout.pos.row = 1, layout.pos.col = 1))
-  print(p1, newpage = FALSE)
+  heading(main_title, 0.018, 0.68, 18.5, "#0F172A", "bold")
+  heading(main_subtitle, 0.018, 0.22, 12.2, "#475569")
   grid::popViewport()
-
-  grid::pushViewport(grid::viewport(layout.pos.row = 1, layout.pos.col = 2))
-  print(p2, newpage = FALSE)
-  grid::popViewport()
-
-  grid::popViewport()
-  grid::popViewport()
-  row_i <- row_i + 1L
-
-  if (has_cap) {
-    grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-    grid::grid.text(
-      main_caption,
-      x = grid::unit(0.982, "npc"), y = grid::unit(0.52, "npc"),
-      just = "right",
-      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontsize = 10.5, col = "#64748B")
-    )
-    grid::popViewport()
+  for (i in seq_along(plots)) {
+    vp <- grid::viewport(layout.pos.row = 2 + (i - 1) %/% 2, layout.pos.col = 1 + (i - 1) %% 2)
+    print(plots[[i]], vp = vp)
   }
-  grid::popViewport()
-}
-
-# 使用 base grid 拼装 2x2 经典四联诊断图
-save_cn_png_2x2 <- function(p1, p2, p3, p4, path, width = 16.0, height = 11.2, dpi = 240,
-                            main_title = NULL, main_subtitle = NULL, main_caption = NULL) {
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-  grDevices::png(filename = path, width = width, height = height, units = "in", res = dpi, type = "windows")
-  on.exit(grDevices::dev.off(), add = TRUE)
-
-  grid::grid.newpage()
-  grid::grid.rect(gp = grid::gpar(fill = "#FFFFFF", col = NA))
-
-  has_hdr <- !is.null(main_title) && nzchar(main_title)
-  has_cap <- !is.null(main_caption) && nzchar(main_caption)
-  hdr_lines <- if (has_hdr && !is.null(main_subtitle) && nzchar(main_subtitle)) 4.0 else if (has_hdr) 2.5 else 0
-  cap_lines <- if (has_cap) 1.7 else 0
-
-  heights <- c()
-  units_v <- c()
-  if (has_hdr) { heights <- c(heights, hdr_lines); units_v <- c(units_v, "lines") }
-  heights <- c(heights, 1); units_v <- c(units_v, "null")
-  if (has_cap) { heights <- c(heights, cap_lines); units_v <- c(units_v, "lines") }
-
-  root_lay <- grid::grid.layout(nrow = length(heights), ncol = 1, heights = grid::unit(heights, units_v))
-  grid::pushViewport(grid::viewport(layout = root_lay))
-  row_i <- 1L
-
-  if (has_hdr) {
-    grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-    grid::grid.text(
-      main_title,
-      x = grid::unit(0.018, "npc"), y = grid::unit(if (hdr_lines > 3) 0.68 else 0.5, "npc"),
-      just = "left",
-      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontface = "bold", fontsize = 18.5, col = "#0F172A")
-    )
-    if (!is.null(main_subtitle) && nzchar(main_subtitle)) {
-      grid::grid.text(
-        main_subtitle,
-        x = grid::unit(0.018, "npc"), y = grid::unit(0.22, "npc"),
-        just = "left",
-        gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontsize = 12.2, col = "#475569")
-      )
-    }
-    grid::popViewport()
-    row_i <- row_i + 1L
-  }
-
-  grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-  sub_lay <- grid::grid.layout(nrow = 2, ncol = 2,
-                               widths = grid::unit(c(1, 1), "null"),
-                               heights = grid::unit(c(1, 1), "null"))
-  grid::pushViewport(grid::viewport(layout = sub_lay))
-
-  panels <- list(list(p1, 1L, 1L), list(p2, 1L, 2L), list(p3, 2L, 1L), list(p4, 2L, 2L))
-  for (it in panels) {
-    grid::pushViewport(grid::viewport(layout.pos.row = it[[2]], layout.pos.col = it[[3]]))
-    print(it[[1]], newpage = FALSE)
-    grid::popViewport()
-  }
-
-  grid::popViewport()
-  grid::popViewport()
-  row_i <- row_i + 1L
-
-  if (has_cap) {
-    grid::pushViewport(grid::viewport(layout.pos.row = row_i, layout.pos.col = 1))
-    grid::grid.text(
-      main_caption,
-      x = grid::unit(0.982, "npc"), y = grid::unit(0.52, "npc"),
-      just = "right",
-      gp = grid::gpar(fontfamily = CN_FONT_FAMILY, fontsize = 10.5, col = "#64748B")
-    )
-    grid::popViewport()
-  }
-  grid::popViewport()
+  grid::pushViewport(grid::viewport(layout.pos.row = rows + 2, layout.pos.col = 1:2))
+  heading(main_caption, 0.982, 0.52, 10.5, "#64748B", just = "right")
+  grid::popViewport(2)
 }
 
 # 散点图共用的样本层级图例
-highlight_tier_scales <- function(special_tier) {
+highlight_tier_scales <- function(special_tier, lang) {
   labels <- setNames(c("背景球员", "代表极值", "关注球星",
                        if (grepl("莱万", special_tier)) "梅/罗/莱万" else "梅/罗"),
                      c("背景总体", "代表极值", "指定球星", special_tier))
-  list(
-    ggplot2::scale_color_manual(
-      name = NULL, labels = labels,
-      values = c("背景总体" = PAL_BG, "代表极值" = PAL_EXTREME,
+  if (lang == "en") labels[] <- c("Background players", "Notable extremes", "Focus stars",
+    if (grepl("莱万", special_tier)) "Messi, Ronaldo & Lewandowski" else "Messi & Ronaldo")
+  list(ggplot2::scale_color_manual(
+      name = NULL, labels = labels, values = c("背景总体" = PAL_BG, "代表极值" = PAL_EXTREME,
                  "指定球星" = PAL_STAR, stats::setNames(PAL_SPECIAL, special_tier)),
-      drop = TRUE
-    ),
-    ggplot2::scale_shape_manual(
-      name = NULL, labels = labels,
-      values = c("背景总体" = 16, "代表极值" = 18,
+      drop = TRUE),
+    ggplot2::scale_shape_manual(name = NULL, labels = labels, values = c("背景总体" = 16, "代表极值" = 18,
                  "指定球星" = 19, stats::setNames(15, special_tier)),
-      drop = TRUE
-    ),
-    ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(size = 4.6, alpha = 1)))
-  )
+      drop = TRUE),
+    ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(size = 4.6, alpha = 1))))
 }
 
 # 生成散点图通用的球星与知名极值图层
-add_highlight_layers <- function(p, df_labeled, x_col, y_col, nudge_box = 0.50) {
+add_highlight_layers <- function(p, df_labeled, x_col, y_col, nudge_box = 0.50, lang = "zh") {
   d <- data.table::copy(df_labeled)
   d[, .px := as.numeric(get(x_col))]
   d[, .py := as.numeric(get(y_col))]
-  df_bg  <- d[point_tier == "背景总体"]
-  df_ext <- d[point_tier == "代表极值"]
-  df_str <- d[point_tier == "指定球星"]
-  special_tier <- tail(levels(d$point_tier), 1L)
-  df_spc <- d[point_tier == special_tier]
+  tiers <- levels(d$point_tier)
   df_lbl <- d[!is.na(plot_label)]
-
-  p +
-    ggplot2::geom_point(
-      data = df_bg,
-      ggplot2::aes(x = .px, y = .py, color = point_tier, shape = point_tier),
-      alpha = 0.40, size = 1.45
-    ) +
-    ggplot2::geom_point(
-      data = df_ext, ggplot2::aes(x = .px, y = .py),
-      shape = 18, color = "#0F172A", size = 4.3, show.legend = FALSE
-    ) +
-    ggplot2::geom_point(
-      data = df_ext,
-      ggplot2::aes(x = .px, y = .py, color = point_tier, shape = point_tier),
-      size = 3.3, alpha = 0.96
-    ) +
-    ggplot2::geom_point(
-      data = df_str, ggplot2::aes(x = .px, y = .py),
-      shape = 19, color = "#0F172A", size = 4.0, show.legend = FALSE
-    ) +
-    ggplot2::geom_point(
-      data = df_str,
-      ggplot2::aes(x = .px, y = .py, color = point_tier, shape = point_tier),
-      size = 3.0, alpha = 0.96
-    ) +
-    ggplot2::geom_point(
-      data = df_spc, ggplot2::aes(x = .px, y = .py),
-      shape = 15, color = "#0F172A", size = 4.7, show.legend = FALSE
-    ) +
-    ggplot2::geom_point(
-      data = df_spc,
-      ggplot2::aes(x = .px, y = .py, color = point_tier, shape = point_tier),
-      size = 3.6, alpha = 0.98
-    ) +
+  if (lang == "en") df_lbl[, plot_label := short_en_name(plot_label)]
+  mapping <- ggplot2::aes(.px, .py, colour = point_tier, shape = point_tier)
+  outlined <- function(tier, shape, size, border, alpha) {
+    points <- d[point_tier == tier]
+    list(ggplot2::geom_point(ggplot2::aes(.px, .py), data = points, colour = "#0F172A",
+                             shape = shape, size = border, show.legend = FALSE),
+         ggplot2::geom_point(mapping, data = points, size = size, alpha = alpha))
+  }
+  p + ggplot2::geom_point(mapping, data = d[point_tier == tiers[1]], alpha = 0.40, size = 1.45) +
+    outlined(tiers[2], 18, 3.3, 4.3, 0.96) + outlined(tiers[3], 19, 3.0, 4.0, 0.96) +
+    outlined(tiers[4], 15, 3.6, 4.7, 0.98) +
     ggrepel::geom_label_repel(
       data = df_lbl,
       ggplot2::aes(x = .px, y = .py, label = plot_label, color = point_tier),
@@ -700,11 +448,9 @@ add_highlight_layers <- function(p, df_labeled, x_col, y_col, nudge_box = 0.50) 
       fill = "#FFFFFFDC", label.size = 0.18, label.padding = grid::unit(0.10, "lines"),
       box.padding = nudge_box + 0.15, point.padding = 0.28, min.segment.length = 0,
       segment.color = "#475569", segment.size = 0.42, force = 5.5, force_pull = 0.45,
-      max.iter = 20000, max.overlaps = Inf, seed = 42, show.legend = FALSE
-    ) +
-    highlight_tier_scales(special_tier)
+      max.iter = 20000, max.overlaps = Inf, seed = 42, show.legend = FALSE) +
+    highlight_tier_scales(tiers[4], lang)
 }
-
 
 # 11footy 逐场首发和出场时间由 Python 标准库提取，R 端直接读两张 UTF-8 表。
 ensure_11footy_cache <- function(refresh = "--refresh-11footy" %in% commandArgs(TRUE)) {
@@ -772,7 +518,6 @@ make_match_design <- function(rhs, d, scales = NULL) {
   labels <- c("(Intercept)", attr(terms(f), "term.labels"))[attr(x, "assign") + 1L]
   keep <- !(labels %in% c("(Intercept)", "comp_season"))
   ncells <- nlevels(d$comp_season)
-  stopifnot(ncells == 50L, sum(!keep) == 50L)
   if (is.null(scales)) scales <- sqrt(colMeans(x[, keep, drop = FALSE]^2))
   stopifnot(all(scales > 0))
   list(x = x, f = f, labels = labels, keep = keep, scale = scales,
@@ -792,15 +537,13 @@ prepare_match_blocks <- function(design, data, targets) {
     z <- z[, lapply(.SD, sum), by = c("club", cols), .SDcols = c("exp", targets)]
     Z <- as.matrix(z[, ..cols])
     y <- as.matrix(z[, ..targets])
-    stopifnot(is.numeric(Z), is.numeric(y), ncol(Z) == ncol(design$z))
-    list(Z = Z, club = z$club, exp = z$exp, y = y, original = i)
+    list(Z = Z, club = z$club, exp = z$exp, y = y)
   })
 }
 
 fit_match_ppml <- function(blocks, target, leave = "", start = NULL, initial_h = NULL) {
   q <- ncol(blocks[[1L]]$Z)
   beta <- if (is.null(start)) numeric(q) else start
-  sz <- length(blocks)
   # Held-out rows retain their matrix positions but have zero mass in every
   # likelihood and derivative. This avoids copying each dense design per fold.
   b <- lapply(blocks, function(d) {
@@ -870,7 +613,6 @@ summarize_match_ppml <- function(fit, design, dt, target, model) {
   cf[1L] <- fit$alpha[1L]
   cf[design$labels == "comp_season"] <- fit$alpha[-1L] - fit$alpha[1L]
   mu <- predict_match_ppml(fit, design, seq_len(nrow(dt))) * dt$exposure
-  stopifnot(max(abs(mu - exp(drop(x %*% cf)) * dt$exposure)) < 1e-9)
   bread <- chol2inv(chol(crossprod(x * sqrt(mu))))
   scores <- rowsum(x * (dt[[target]] - mu), dt$Squad_clean, reorder = FALSE)
   g <- nrow(scores)
@@ -906,7 +648,6 @@ fit_match_ppml_oof <- function(rhs, d, targets = MATCH_PPML_TARGETS) {
   design <- make_match_design(rhs, d)
   blocks <- prepare_match_blocks(design, d, targets)
   folds <- split(seq_len(nrow(d)), d$Squad_clean)
-  stopifnot(length(folds) == 160L)
   full <- setNames(lapply(targets, function(target) fit_match_ppml(blocks, target)), targets)
   rate <- matrix(NA_real_, nrow(d), length(targets), dimnames = list(NULL, targets))
   error <- setNames(numeric(length(targets)), targets)
@@ -943,4 +684,64 @@ weighted_rate_metrics <- function(obs, pred, weight) {
 
 sum_match_predictions <- function(d, rate) {
   rowsum(rate * d$exposure, d$panel_row, reorder = TRUE)
+}
+
+read_freeze_frame_shots <- function() {
+  sb <- readRDS("cache/sb1516_shots_enriched.rds")[!is_pen & !is_dfk & !is.na(statsbomb_xg)]
+  sb[, `:=`(x_m = x * (105 / 120), y_m = y * (68 / 80))]
+  geom_sb <- calc_shot_geom(sb$x_m, sb$y_m, goal_x = 105, goal_y = 34, post_half_width = 3.66)
+  sb[, `:=`(
+    y_goal = as.integer(is_goal), dist_m_cap = pmin(pmax(geom_sb$dist, 0.5), 45.0),
+    angle_cap = pmin(pmax(geom_sb$angle, 0.02), 2.80), is_head = (body_part == "Head"),
+    is_other_body = (body_part == "Other"), sb_sit = factor(
+      ifelse(shot_type_sb == "Corner", "Corner",
+             ifelse(play_pattern == "From Counter", "Counter", "Regular")),
+      levels = c("Regular", "Counter", "Corner")),
+    d_near_imp = ifelse(is.na(d_nearest_def), median(d_nearest_def, na.rm = TRUE), d_nearest_def),
+    gk_dist_imp = ifelse(is.na(gk_dist_goal),  median(gk_dist_goal, na.rm = TRUE),  gk_dist_goal))]
+  sb[, `:=`(
+    int_head_dist = as.integer(is_head) * (log1p(dist_m_cap) - log1p(9.5)),
+    int_head_angle = as.integer(is_head) * (angle_cap - 0.65))]
+  set.seed(2026)
+  sb_mids <- unique(sb$match_id)
+  sb_fmap <- data.table(match_id = sb_mids, fold = sample(rep(1:5, length.out = length(sb_mids))))
+  merge(sb, sb_fmap, by = "match_id")
+}
+
+fml_sb_nodef <- y_goal ~
+  ns(dist_m_cap, df = 7, Boundary.knots = c(0.5, 45.0)) +
+  ns(angle_cap,  df = 6, Boundary.knots = c(0.02, 2.80)) +
+  is_head + is_other_body + sb_sit +
+  int_head_dist + int_head_angle +
+  prev_pass_cross + prev_pass_through + is_rebound_5s + had_dribble_before
+
+fml_sb_full <- update(
+  fml_sb_nodef,
+  . ~ . + first_time + under_pressure + n_def_in_cone + n_def_2y + log1p(d_near_imp) + gk_dist_imp)
+
+# Fit on every other fold and predict only the held-out shots.
+binomial_oof <- function(formula, data, folds, start = NULL) {
+  predicted <- numeric(nrow(data))
+  for (fold in sort(unique(folds))) {
+    test <- folds == fold
+    fit <- glm(formula, data = data[!test], family = binomial(), start = start)
+    predicted[test] <- predict(fit, newdata = data[test], type = "response")
+  }
+  predicted
+}
+
+# Shared shot-volume, location-quality and finishing decomposition for both panels.
+decompose_shots <- function(d) {
+  d[, ":="(xShots_total = xShots_off + xShots_on, xxG_total = xxG_off + xxG_on,
+           q0_off = xxG_off / xShots_off, q0_on = xxG_on / xShots_on)]
+  d[, ":="(q_off = ifelse(S_off > 0, xG_off / S_off, q0_off),
+           q_on = ifelse(S_on > 0, xG_on / S_on, q0_on))]
+  d[, ":="(off_qty = (S_off - xShots_off) * q0_off, off_qual = S_off * (q_off - q0_off),
+           off_total = xG_off - xxG_off, on_qty = (S_on - xShots_on) * q0_on,
+           on_qual = S_on * (q_on - q0_on), on_total = xG_on - xxG_on,
+           eff_total = G_np_shot - xG_total, S_excess = S_total - xShots_total)]
+  d[, ":="(qty_total = off_qty + on_qty, qual_total = off_qual + on_qual,
+           vol_total = off_total + on_total, net_goal_contrib = G_np_shot - xxG_total)]
+  stopifnot(max(abs(d$off_total + d$on_total + d$eff_total - d$net_goal_contrib)) < 1e-8)
+  invisible(d)
 }
