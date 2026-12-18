@@ -18,7 +18,7 @@ report_table <- function(data, caption, columns = names(data), align = NULL,
   tab <- as.character(knitr::kable(data, format = "latex", booktabs = TRUE,
                                    row.names = FALSE, col.names = columns, align = align,
                                    escape = escape))
-  cat("\n\n\\begin{table}[!htbp]\n\\centering\n\\setlength{\\tabcolsep}{5pt}\n",
+  cat("\n\n\\begin{table}[H]\n\\centering\n\\setlength{\\tabcolsep}{5pt}\n",
       "\\begin{threeparttable}\n",
       sprintf("\\caption{%s}\n", caption),
       fontsize, "\n", tab, "\n", sep = "")
@@ -89,13 +89,36 @@ report_data <- function() {
   baseline <- do.call(rbind, baseline)
   baseline <- baseline[order(-baseline$NP90), ]
 
+  mp <- read_cache("match_10yr_panel")
+  sp <- read_cache("unified_10yr_decomp_panel")
+  w_metrics <- function(obs, pred, weight) {
+    sse <- sum(weight * (obs - pred)^2)
+    c(rmse = sqrt(sse / sum(weight)),
+      r2 = 1 - sse / sum(weight * (obs - weighted.mean(obs, weight))^2))
+  }
+  w_m <- mp$exposure
+  obs_tot_m <- (mp$xG_off + mp$xG_on) / w_m
+  pred_tot_m <- mp$oof_xxG_off_rate + mp$oof_xxG_on_rate
+  mm_tot <- w_metrics(obs_tot_m, pred_tot_m, w_m)
+  matched <- which(sp$is_match_ppml)
+  s_mins <- sp$Mins_90[matched]
+  s_obs <- (sp$xG_off[matched] + sp$xG_on[matched]) / s_mins
+  s_pred_tot <- rowsum(pred_tot_m * w_m, mp$panel_row, reorder = TRUE)[, 1L] / s_mins
+  sm_tot <- w_metrics(s_obs, s_pred_tot, s_mins)
+  ppml_total <- list(
+    match_w_oof_r2 = mm_tot[["r2"]], season_w_oof_r2 = sm_tot[["r2"]],
+    match_w_oof_rmse = mm_tot[["rmse"]], season_w_oof_rmse = sm_tot[["rmse"]],
+    sum_pred_over_obs = sum(pred_tot_m * w_m) / sum(mp$xG_off + mp$xG_on)
+  )
+
   panel <- read_results("02_main10yr_player_decomposition")
   panel$xG <- panel$xG_off + panel$xG_on
   totals <- function(groups) {
     grouped <- aggregate(panel[c("G_np_shot", "xG")], panel[groups], sum)
     c(n = nrow(grouped), r2 = cor(grouped$G_np_shot, grouped$xG)^2)
   }
-  r2 <- rbind(stint = totals(c("player_fbid", "Season_End_Year", "Squad_clean")),
+  r2 <- rbind(match = c(n = nrow(mp), r2 = cor(mp$G_np_shot, mp$xG_off + mp$xG_on)^2),
+              stint = totals(c("player_fbid", "Season_End_Year", "Squad_clean")),
               season = totals(c("player_fbid", "Season_End_Year")),
               career = totals("player_fbid"))
 
@@ -108,12 +131,11 @@ report_data <- function() {
   ds_ks <- unname(suppressWarnings(ks.test(ds, "pnorm"))$statistic)
 
   list(baseline = baseline, r2 = r2, ds_ks = ds_ks,
-       peers = read_results("06e_main10yr_messi_ronaldo_zscores"),
        ppml = read_results("09a_ppml_oof_diagnostics"),
+       ppml_total = ppml_total,
        xg_source = subset(read_results("09b_ppml_xg_source_corr"), metric == "net_contrib_90"),
        selection = read_results("01c_myxg_model_selection"),
        assumptions = read_results("09g_myxg_full_assumptions"),
-       validation = read_results("04_validation_summary"),
        ronaldo = subset(read_results("01h_myxg_vs_commercial_players"), player_id == 2371))
 }
 
@@ -135,40 +157,24 @@ baseline_table <- function(data, zh, note = NULL) {
                columns, "lrrrrrrrr", escape = FALSE, note = note, zh = zh)
 }
 
-peer_table <- function(data, zh, note = NULL) {
-  x <- data$peers
-  metrics <- c("net_goal_contrib_90", "off_total_90", "on_total_90", "eff_total_90")
-  groups <- c("front3_100", "front3_100", "front3_30", "all_100", "all_30")
-  weighting <- c("unweighted", "mins_weighted", rep("unweighted", 3))
-  names <- if (zh) c("锋线 100+", "锋线 100+，按分钟加权", "锋线 30+", "全位置 100+", "全位置 30+")
-           else c("Front three, 100+", "Front three, 100+, weighted",
-                  "Front three, 30+", "All roles, 100+", "All roles, 30+")
-  rows <- lapply(seq_along(groups), function(i) {
-    pool <- x[x$pool_id == groups[i] & x$weighting == weighting[i], ]
-    scores <- vapply(metrics, function(key) {
-      item <- pool[pool$metric == key, ]
-      pair <- item$z_score[match(c("Cristiano Ronaldo", "Lionel Messi"), item$Player)]
-      paste(fmt(pair), collapse = " / ")
-    }, "")
-    c(names[i], unique(pool$n_pool), unname(scores))
-  })
-  report_table(do.call(rbind, rows),
-               if (zh) "同侪定义敏感性：标准分（C罗 / 梅西）"
-               else "Peer-pool sensitivity of z-scores (Ronaldo / Messi)",
-               if (zh) c("同侪组", "$n$", "净贡献", "无球创造", "有球创造", "终结效率")
-               else c("Peer pool", "$n$", "Net", "Off-ball", "On-ball", "Finishing"),
-               "lrrrrr", escape = FALSE, note = note, zh = zh)
-}
-
 ppml_table <- function(data, zh, note = NULL) {
-  x <- data$ppml[match(c("xxG_off", "xxG_on", "xShots_off", "xShots_on"),
-                       sub("_90 .*", "", data$ppml$target)), ]
+  x <- data$ppml[match(c("xxG_off", "xxG_on"), sub("_90 .*", "", data$ppml$target)), ]
+  tot <- data$ppml_total
+  dash <- "\\textemdash{}"
   targets <- c("$\\mathrm{xxG}_{\\mathrm{off}}$", "$\\mathrm{xxG}_{\\mathrm{on}}$",
-               "$\\mathrm{xShots}_{\\mathrm{off}}$", "$\\mathrm{xShots}_{\\mathrm{on}}$")
-  out <- data.frame(targets, fmt(x$match_w_oof_r2, 3), fmt(x$season_w_oof_r2, 3),
-                    fmt(x$match_w_oof_rmse, 3), fmt(x$season_w_oof_rmse, 3),
-                    fmt(x$sum_pred_over_obs, 4), fmt(x$dispersion_phi, 3),
-                    fmt(x$max_gvif_adj), fmt(x$max_hat, 5), fmt(x$max_cooks_d, 5))
+               if (zh) "$\\mathrm{xxG}$ 整体" else "$\\mathrm{xxG}$ total")
+  out <- data.frame(
+    targets,
+    c(fmt(x$match_w_oof_r2, 3), fmt(tot$match_w_oof_r2, 3)),
+    c(fmt(x$season_w_oof_r2, 3), fmt(tot$season_w_oof_r2, 3)),
+    c(fmt(x$match_w_oof_rmse, 3), fmt(tot$match_w_oof_rmse, 3)),
+    c(fmt(x$season_w_oof_rmse, 3), fmt(tot$season_w_oof_rmse, 3)),
+    c(fmt(x$sum_pred_over_obs, 4), fmt(tot$sum_pred_over_obs, 4)),
+    c(fmt(x$dispersion_phi, 3), dash),
+    c(fmt(x$max_gvif_adj), dash),
+    c(fmt(x$max_hat, 5), dash),
+    c(fmt(x$max_cooks_d, 5), dash)
+  )
   columns <- if (zh)
     c("目标", "\\shortstack{单场\\\\$R^2$}", "\\shortstack{赛季\\\\$R^2$}",
       "\\shortstack{单场\\\\RMSE}", "\\shortstack{赛季\\\\RMSE}",
@@ -179,8 +185,8 @@ ppml_table <- function(data, zh, note = NULL) {
       "\\shortstack{Match\\\\RMSE}", "\\shortstack{Season\\\\RMSE}",
       "\\shortstack{Sum\\\\ratio}", "$\\phi$", "\\shortstack{Max adj.\\\\GVIF}",
       "\\shortstack{Max\\\\leverage}", "\\shortstack{Max\\\\Cook's $D$}")
-  report_table(out, if (zh) "四个 PPML 基准的折外表现及拟合诊断"
-                    else "Out-of-fold performance and fit diagnostics for the four PPML baselines",
+  report_table(out, if (zh) "比赛级 PPML 基准的折外表现与拟合诊断"
+                    else "Out-of-fold performance and fit diagnostics for the match-level PPML baselines",
                columns, "lrrrrrrrrr", "\\footnotesize", FALSE, note = note, zh = zh)
 }
 
@@ -213,39 +219,6 @@ myxg_table <- function(data, zh, note = NULL) {
                  if (zh) "校准比" else "Calib. ratio", "Link $p$",
                  if (zh) "分箱带内" else "Bins in band"), "lrrrrrrr",
                escape = FALSE, note = note, zh = zh)
-}
-
-validation_table <- function(data, zh, note = NULL) {
-  v <- data$validation
-  main <- v[startsWith(v$section, "4A") & grepl("Understat", v$section), ]
-  micro <- v[startsWith(v$section, "4A") & grepl("StatsBomb", v$section), ]
-  repeatability <- v[endsWith(v$section, "_All_Consec"), ]
-  transfers <- v[endsWith(v$item, "~ delta_team_PPM"), ]
-  variants <- function(rows, keys) rows[match(keys, rows$item), ]
-  repeatability <- variants(repeatability, c("vol_total_90", "eff_total_90"))
-  transfers <- variants(transfers, c("xG_total_90 ~ delta_team_PPM", "vol_total_90 ~ delta_team_PPM"))
-  n <- function(x) paste(unique(format(x$n, big.mark = ",", trim = TRUE)), collapse = " / ")
-  shares <- function(x) paste(paste0(fmt(100 * x$stat_a, 1), "\\%"), collapse = " / ")
-  slopes <- function(i) paste0(sprintf("%+.4f", transfers$stat_a[i]), " ($p=",
-                               if (i == 1L) gsub("\\$", "", p_tex(transfers$p_value[i])) else fmt(transfers$p_value[i]),
-                               "$)")
-  out <- rbind(
-    c(if (zh) "方差：主分析，每 90 分钟" else "Variance: main, per 90", n(main),
-      shares(main), if (zh) "无球 / 有球 / 终结" else "Off / On / Finishing"),
-    c(if (zh) "方差：StatsBomb，每 100 回合" else "Variance: StatsBomb, per 100 possessions", n(micro),
-      shares(micro), if (zh) "无球 / 有球 / 终结" else "Off / On / Finishing"),
-    c(if (zh) "跨季重复性，Pearson $r$" else "Adjacent seasons, Pearson $r$", n(repeatability),
-      paste(fmt(repeatability$stat_a, 3), collapse = " / "),
-      if (zh) "创造 / 终结" else "Creation / Finishing"),
-    c(if (zh) "转会斜率：原始 xG/90" else "Transfer slope: raw xG/90", n(transfers),
-      slopes(1L), if (zh) "每场积分变化" else "Points per match"),
-    c(if (zh) "转会斜率：创造差值/90" else "Transfer slope: excess creation/90", n(transfers),
-      slopes(2L), if (zh) "每场积分变化" else "Points per match"))
-  report_table(out, if (zh) "方差分解、跨季重复性与转会检验"
-                    else "Variance contributions, repeatability and the transfer check",
-               if (zh) c("检验", "$n$", "结果", "分量或解释变量")
-               else c("Check", "$n$", "Estimate", "Terms or covariate"),
-               "lrrl", "\\footnotesize", FALSE, note = note, zh = zh)
 }
 
 check_latex_log <- function(path) {

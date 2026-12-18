@@ -2,6 +2,9 @@
 \usepackage{xcolor}
 \usepackage[flushleft]{threeparttable}
 \usepackage{float}
+\usepackage[section]{placeins}
+\usepackage{etoolbox}
+\pretocmd{\subsection}{\FloatBarrier}{}{}
 \usepackage{caption}
 \captionsetup{font=small,labelfont=bf,labelsep=period,skip=4pt}
 \setlength{\parindent}{0pt}
